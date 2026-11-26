@@ -1,0 +1,234 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  STAFF
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+}
+
+enum VehicleType {
+  MOTORBIKE
+  CAR
+  ELECTRIC_BIKE
+  BICYCLE
+  OTHER
+}
+
+enum ParkingStatus {
+  PARKING
+  COMPLETED
+  CANCELLED
+}
+
+enum SecuritySeverity {
+  INFO
+  WARNING
+  HIGH
+  CRITICAL
+}
+
+enum SecurityEventType {
+  LOGIN_SUCCESS
+  LOGIN_FAILED
+  LOGOUT
+  SESSION_REVOKED
+  ALL_SESSIONS_REVOKED
+  REFRESH_REUSE_DETECTED
+  ACCOUNT_LOCKED
+  ACCOUNT_UNLOCKED
+  STAFF_CREATED
+  QR_ISSUED
+  QR_VERIFY_FAILED
+  QR_EXPIRED
+  QR_REVOKED
+  QR_REPLAY
+  QR_INVALID
+  CHECK_IN_SUCCESS
+  CHECK_OUT_SUCCESS
+  CHECK_OUT_PLATE_MISMATCH
+  ACCESS_DENIED
+  VEHICLE_ACCESS_DENIED
+  RATE_LIMIT_HIT
+  DECRYPTION_FAILED
+  ALERT_STATUS_CHANGED
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+model User {
+  id             String     @id @default(uuid()) @db.Uuid
+  fullName       String     @map("full_name") @db.VarChar(120)
+  email          String     @unique @db.VarChar(255)
+  passwordHash   String     @map("password_hash")
+  phoneEncrypted String?    @map("phone_encrypted")
+  role           UserRole   @default(CUSTOMER)
+  status         UserStatus @default(ACTIVE)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicles            Vehicle[]
+  customerSessions    ParkingSession[] @relation("CustomerParkingSessions")
+  staffInSessions     ParkingSession[] @relation("StaffInParkingSessions")
+  staffOutSessions    ParkingSession[] @relation("StaffOutParkingSessions")
+  loginSessions       LoginSession[]
+  securityLogs        SecurityLog[]
+  handledAlerts       SecurityAlert[]  @relation("AlertHandler")
+
+  @@map("users")
+}
+
+model Vehicle {
+  id                     String      @id @default(uuid()) @db.Uuid
+  userId                 String      @map("user_id") @db.Uuid
+  licensePlateRaw        String      @map("license_plate_raw") @db.VarChar(32)
+  licensePlateNormalized String      @map("license_plate_normalized") @db.VarChar(32)
+  vehicleType            VehicleType @map("vehicle_type")
+  brand                  String?     @db.VarChar(60)
+  color                  String?     @db.VarChar(40)
+  archivedAt             DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt              DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  parkingSessions ParkingSession[]
+
+  @@index([userId])
+  @@index([licensePlateNormalized])
+  @@map("vehicles")
+}
+
+model ParkingSession {
+  id                    String        @id @default(uuid()) @db.Uuid
+  vehicleId             String        @map("vehicle_id") @db.Uuid
+  customerId            String        @map("customer_id") @db.Uuid
+  staffInId             String        @map("staff_in_id") @db.Uuid
+  staffOutId            String?       @map("staff_out_id") @db.Uuid
+  licensePlateAtCheckIn String        @map("license_plate_at_check_in") @db.VarChar(32)
+  checkInAt             DateTime      @default(now()) @map("check_in_at") @db.Timestamptz(3)
+  checkOutAt            DateTime?     @map("check_out_at") @db.Timestamptz(3)
+  status                ParkingStatus @default(PARKING)
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vehicle  Vehicle   @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  customer User      @relation("CustomerParkingSessions", fields: [customerId], references: [id], onDelete: Restrict)
+  staffIn  User      @relation("StaffInParkingSessions", fields: [staffInId], references: [id], onDelete: Restrict)
+  staffOut User?     @relation("StaffOutParkingSessions", fields: [staffOutId], references: [id], onDelete: Restrict)
+  qrTokens QrToken[]
+
+  @@index([customerId, status])
+  @@index([status, checkInAt(sort: Desc)])
+  @@index([vehicleId, status])
+  @@index([staffInId])
+  @@index([staffOutId])
+  @@map("parking_sessions")
+}
+
+model QrToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  session ParkingSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+
+  @@index([sessionId, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("qr_tokens")
+}
+
+model LoginSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  deviceLabel String    @map("device_label") @db.VarChar(255)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  refreshTokens RefreshToken[]
+
+  @@index([userId, revokedAt, expiresAt])
+  @@map("login_sessions")
+}
+
+model RefreshToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  loginSessionId String    @map("login_session_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt         DateTime? @map("used_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  loginSession LoginSession @relation(fields: [loginSessionId], references: [id], onDelete: Restrict)
+
+  @@index([loginSessionId, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model SecurityLog {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String?           @map("user_id") @db.Uuid
+  eventType   SecurityEventType @map("event_type")
+  severity    SecuritySeverity
+  ipAddress   String?           @map("ip_address") @db.VarChar(64)
+  requestId   String?           @map("request_id") @db.VarChar(64)
+  metadata    Json?
+  description String
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([eventType, createdAt(sort: Desc)])
+  @@index([severity, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("security_logs")
+}
+
+model SecurityAlert {
+  id             String           @id @default(uuid()) @db.Uuid
+  alertType      String           @map("alert_type") @db.VarChar(64)
+  severity       SecuritySeverity
+  title          String           @db.VarChar(200)
+  description    String
+  dedupeKey      String           @map("dedupe_key") @db.VarChar(200)
+  eventCount     Int              @default(1) @map("event_count")
+  firstSeenAt    DateTime         @default(now()) @map("first_seen_at") @db.Timestamptz(3)
+  lastSeenAt     DateTime         @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  status         AlertStatus      @default(OPEN)
+  handledById    String?          @map("handled_by_id") @db.Uuid
+  handledAt      DateTime?        @map("handled_at") @db.Timestamptz(3)
+  resolutionNote String?          @map("resolution_note")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  handledBy User? @relation("AlertHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@index([status, severity, lastSeenAt(sort: Desc)])
+  @@index([dedupeKey, status])
+  @@index([alertType, lastSeenAt(sort: Desc)])
+  @@map("security_alerts")
+}
