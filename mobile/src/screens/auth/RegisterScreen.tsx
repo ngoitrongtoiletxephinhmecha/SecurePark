@@ -17,6 +17,7 @@ import { extractApiError } from '../../utils/formatters';
 const registerSchema = z.object({
   fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(120),
   email: z.string().trim().email('Email không hợp lệ'),
+  roomCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._-]{0,39}$/, 'Mã phòng không hợp lệ'),
   phone: z
     .string()
     .trim()
@@ -38,7 +39,7 @@ export function RegisterScreen({ navigation }: Props) {
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { fullName: '', email: '', phone: '', password: '' },
+    defaultValues: { fullName: '', email: '', roomCode: '', phone: '', password: '' },
   });
 
   const onSubmit = async (values: RegisterFormValues) => {
@@ -48,6 +49,7 @@ export function RegisterScreen({ navigation }: Props) {
         fullName: values.fullName,
         email: values.email,
         password: values.password,
+        roomCode: values.roomCode,
         phone: values.phone ? values.phone : undefined,
       });
     } catch (err) {
@@ -60,7 +62,7 @@ export function RegisterScreen({ navigation }: Props) {
       <HeroHeader
         brandLabel="SecurePark · Cư dân"
         title="Đăng ký tài khoản"
-        subtitle="Tạo tài khoản cư dân để đăng ký biển số xe và mở vé QR lấy xe"
+        subtitle="Xác minh email và chờ ban quản lý duyệt hồ sơ trước khi đăng ký xe"
       />
 
       {serverError ? (
@@ -99,6 +101,22 @@ export function RegisterScreen({ navigation }: Props) {
               onBlur={onBlur}
               onChangeText={onChange}
               error={errors.email?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="roomCode"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <AppInput
+              label="Mã phòng"
+              placeholder="Ví dụ A101"
+              autoCapitalize="characters"
+              value={value}
+              onBlur={onBlur}
+              onChangeText={onChange}
+              error={errors.roomCode?.message}
             />
           )}
         />

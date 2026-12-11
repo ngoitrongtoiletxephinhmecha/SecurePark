@@ -3,6 +3,7 @@ import {
   AlertStatus,
   ApiSuccessEnvelope,
   AuthResponse,
+  DemoAccounts,
   IssuedQrTicket,
   LoginSessionItem,
   PaginationMeta,
@@ -24,11 +25,17 @@ import {
 import { apiClient } from './apiClient';
 
 export const authApi = {
+  async getDemoAccounts(): Promise<DemoAccounts> {
+    const res = await apiClient.get<ApiSuccessEnvelope<DemoAccounts>>('/auth/demo-accounts');
+    return res.data.data;
+  },
+
   async register(payload: {
     fullName: string;
     email: string;
     password: string;
     phone?: string;
+    roomCode?: string;
   }): Promise<AuthResponse> {
     const res = await apiClient.post<ApiSuccessEnvelope<AuthResponse>>('/auth/register', payload);
     return res.data.data;
@@ -55,9 +62,29 @@ export const authApi = {
     const res = await apiClient.get<ApiSuccessEnvelope<UserProfile>>('/auth/me');
     return res.data.data;
   },
+
+  async sendVerification() {
+    await apiClient.post('/auth/email/verification');
+  },
+
+  async verifyEmail(code: string) {
+    await apiClient.post('/auth/email/verify', { code });
+  },
+
+  async requestPasswordReset(email: string) {
+    await apiClient.post('/auth/password/forgot', { email });
+  },
+
+  async resetPassword(code: string, password: string) {
+    await apiClient.post('/auth/password/reset', { code, password });
+  },
 };
 
 export const usersApi = {
+  async submitResidentRoom(roomCode: string) {
+    await apiClient.patch('/residents/me/room', { roomCode });
+  },
+
   async updateMe(payload: { fullName?: string; phone?: string | null }): Promise<UserProfile> {
     const res = await apiClient.patch<ApiSuccessEnvelope<UserProfile>>('/users/me', payload);
     return res.data.data;

@@ -1,5 +1,6 @@
 export type UserRole = 'CUSTOMER' | 'STAFF' | 'ADMIN';
 export type UserStatus = 'ACTIVE' | 'LOCKED';
+export type ReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type VehicleType = 'MOTORBIKE' | 'CAR' | 'ELECTRIC_BIKE' | 'BICYCLE' | 'OTHER';
 export type ParkingStatus = 'PARKING' | 'COMPLETED' | 'CANCELLED';
 export type SecuritySeverity = 'INFO' | 'WARNING' | 'HIGH' | 'CRITICAL';
@@ -28,7 +29,12 @@ export type SecurityEventType =
   | 'VEHICLE_ACCESS_DENIED'
   | 'RATE_LIMIT_HIT'
   | 'DECRYPTION_FAILED'
-  | 'ALERT_STATUS_CHANGED';
+  | 'ALERT_STATUS_CHANGED'
+  | 'EMAIL_VERIFIED'
+  | 'PASSWORD_RESET'
+  | 'RESIDENT_REVIEWED'
+  | 'VEHICLE_REVIEWED'
+  | 'ROOM_UPDATED';
 
 export interface ApiSuccessEnvelope<T, M = PaginationMeta> {
   data: T;
@@ -57,6 +63,11 @@ export interface UserProfile {
   phone: string | null;
   role: UserRole;
   status: UserStatus;
+  emailVerifiedAt?: string | null;
+  residentStatus?: ReviewStatus | null;
+  requestedRoomCode?: string | null;
+  residentReviewNote?: string | null;
+  roomId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -85,6 +96,11 @@ export interface AuthResponse {
   tokens: AuthTokenPair;
 }
 
+export interface DemoAccounts {
+  accounts: { role: UserRole; email: string }[];
+  examplePassword?: string;
+}
+
 export interface LoginSessionItem {
   id: string;
   deviceLabel: string;
@@ -105,6 +121,8 @@ export interface VehicleItem {
   brand: string | null;
   color: string | null;
   archivedAt: string | null;
+  reviewStatus?: ReviewStatus;
+  reviewNote?: string | null;
   createdAt: string;
   updatedAt: string;
   activeSession?: {
@@ -128,6 +146,7 @@ export interface StaffSearchVehicleItem {
   color: string | null;
   ownerName: string;
   ownerActive: boolean;
+  eligibleForParking?: boolean;
   isCurrentlyParked: boolean;
   activeSessionId: string | null;
 }

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { PinUnlockScreen } from '../screens/auth/PinUnlockScreen';
+import { ResidentApprovalScreen } from '../screens/auth/ResidentApprovalScreen';
 import { SplashScreen } from '../screens/auth/SplashScreen';
 import { AdminNavigator } from './AdminNavigator';
 import { AuthNavigator } from './AuthNavigator';
@@ -28,6 +29,10 @@ export function RootNavigator() {
 
   if (user.role === 'ADMIN') {
     return <AdminNavigator />;
+  }
+
+  if (user.residentStatus && user.residentStatus !== 'APPROVED') {
+    return <ResidentApprovalScreen />;
   }
 
   return <CustomerNavigator />;

@@ -15,6 +15,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { AppButton } from '../../components/AppButton';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { EmailVerificationForm } from '../../components/EmailVerificationForm';
 import { ListRow } from '../../components/ListRow';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -118,6 +119,7 @@ export function ProfileSettingsScreen() {
 
       <Text style={styles.groupLabel}>TÀI KHOẢN</Text>
       <View style={styles.groupGap}>
+        <EmailVerificationForm />
         <ListRow
           title="Chỉnh sửa hồ sơ"
           subtitle="Cập nhật họ tên và số điện thoại liên hệ"

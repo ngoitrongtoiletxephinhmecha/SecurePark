@@ -39,6 +39,7 @@ interface AuthContextValue {
     email: string;
     password: string;
     phone?: string;
+    roomCode?: string;
   }) => Promise<void>;
   logout: () => Promise<LogoutResult>;
   refreshUserProfile: () => Promise<void>;
@@ -146,7 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const register = useCallback(
-    async (payload: { fullName: string; email: string; password: string; phone?: string }) => {
+    async (payload: { fullName: string; email: string; password: string; phone?: string; roomCode?: string }) => {
       const authData = await authApi.register(payload);
       await applyAuthSuccess(authData, false);
     },
