@@ -1,5 +1,7 @@
 # SecurePark — Hệ thống Quản lý Gửi & Nhận Xe Bằng QR An Toàn
 
+Web vận hành nằm trong `web/` và chạy riêng với backend. Xem [hướng dẫn chạy web, duyệt cư dân và xác minh email](./docs/resident-onboarding.md).
+
 SecurePark là ứng dụng di động (React Native / Expo) dùng chung cho 3 vai trò (`CUSTOMER`, `STAFF`, `ADMIN`) kết nối với Backend REST API (NestJS + Prisma + PostgreSQL 17), phục vụ quản lý gửi/nhận xe tại khu trọ với các lớp phòng vệ bảo mật ứng dụng di động.
 
 ---
@@ -9,6 +11,7 @@ SecurePark là ứng dụng di động (React Native / Expo) dùng chung cho 3 v
 ```text
 ├── backend/                 # NestJS REST API, Prisma schema/migrations, seed, Jest + Supertest
 ├── mobile/                  # Expo React Native TypeScript app (Customer, Staff, Admin)
+├── web/                     # Web vận hành cho quản trị viên và nhân viên
 ├── docs/
 │   ├── erd.md               # Sơ đồ ERD Mermaid & quy tắc toàn vẹn dữ liệu
 │   ├── rbac-matrix.md       # Bảng phân quyền theo từng endpoint
