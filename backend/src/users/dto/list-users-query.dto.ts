@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
-import { UserRole, UserStatus } from '@prisma/client';
+import { ReviewStatus, UserRole, UserStatus } from '@prisma/client';
 
 export class ListUsersQueryDto {
   @ApiPropertyOptional({ default: 1, minimum: 1 })
@@ -28,6 +28,10 @@ export class ListUsersQueryDto {
   @IsOptional()
   @IsEnum(UserStatus)
   status?: UserStatus;
+
+  @IsOptional()
+  @IsEnum(ReviewStatus)
+  residentStatus?: ReviewStatus;
 
   @ApiPropertyOptional({ description: 'Search by full name or email', maxLength: 100 })
   @IsOptional()

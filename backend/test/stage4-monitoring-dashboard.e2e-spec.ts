@@ -236,6 +236,10 @@ describe('Stage 4 — Security Monitoring, Alert Aggregation & Dashboard (e2e)',
       .send({ licensePlate: '59F6-12345', vehicleType: VehicleType.MOTORBIKE })
       .expect(201);
 
+    await prisma.vehicle.update({
+      where: { id: vRes.body.data.id },
+      data: { reviewStatus: 'APPROVED' },
+    });
     const checkIn = await request(app.getHttpServer())
       .post('/parking/check-in')
       .set('Authorization', `Bearer ${staff.token}`)

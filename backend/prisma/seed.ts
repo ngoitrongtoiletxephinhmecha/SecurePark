@@ -1,6 +1,7 @@
 import {
   AlertStatus,
   ParkingStatus,
+  ReviewStatus,
   PrismaClient,
   SecurityEventType,
   SecuritySeverity,
@@ -10,6 +11,7 @@ import {
 } from '@prisma/client';
 import { Algorithm, hash as hashArgon2 } from '@node-rs/argon2';
 import { createCipheriv, randomBytes, randomUUID } from 'node:crypto';
+import { DEMO_ACCOUNT_EMAILS } from '../src/auth/demo-accounts';
 import { normalizeEmail, normalizeLicensePlate } from '../src/common/utils/normalization.util';
 
 const prisma = new PrismaClient();
@@ -98,6 +100,7 @@ async function ensureActiveVehicle(params: {
       vehicleType: params.vehicleType,
       brand: params.brand,
       color: params.color,
+      reviewStatus: ReviewStatus.APPROVED,
     },
   });
 }
@@ -116,7 +119,7 @@ async function main(): Promise<void> {
   });
 
   const admin = await upsertDemoUser({
-    email: 'admin@securepark.test',
+    email: DEMO_ACCOUNT_EMAILS.ADMIN,
     fullName: 'Nguyen Van Admin',
     role: UserRole.ADMIN,
     phone: '+84901000001',
@@ -124,7 +127,7 @@ async function main(): Promise<void> {
   });
 
   const staff = await upsertDemoUser({
-    email: 'staff@securepark.test',
+    email: DEMO_ACCOUNT_EMAILS.STAFF,
     fullName: 'Tran Van Staff',
     role: UserRole.STAFF,
     phone: '+84901000002',
@@ -132,7 +135,7 @@ async function main(): Promise<void> {
   });
 
   const customer = await upsertDemoUser({
-    email: 'customer@securepark.test',
+    email: DEMO_ACCOUNT_EMAILS.CUSTOMER,
     fullName: 'Le Thi Customer',
     role: UserRole.CUSTOMER,
     phone: '+84901000003',

@@ -12,6 +12,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { ParkingModule } from './parking/parking.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QrModule } from './qr/qr.module';
+import { ResidentsModule } from './residents/residents.module';
 import { SecurityModule } from './security/security.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { UsersModule } from './users/users.module';
@@ -47,6 +48,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     ParkingModule,
     QrModule,
     DashboardModule,
+    ResidentsModule,
   ],
   providers: [
     {

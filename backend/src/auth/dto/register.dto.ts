@@ -33,6 +33,14 @@ export class RegisterDto {
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   phone?: string;
 
+  @ApiPropertyOptional({ example: 'A101' })
+  @IsOptional()
+  @Matches(/^[A-Z0-9][A-Z0-9._-]{0,39}$/)
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
+  roomCode?: string;
+
   @ApiPropertyOptional({ example: 'Android Pixel 7' })
   @IsOptional()
   @IsString()

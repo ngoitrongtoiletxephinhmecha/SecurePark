@@ -158,6 +158,10 @@ describe('Stage 3 — Vehicles, Parking, QR Flow, Concurrency & Rollback (e2e)',
     expect(searchRes.body.data[0].phone).toBeUndefined();
 
     // Staff checks in vehicle
+    await prisma.vehicle.update({
+      where: { id: v1.body.data.id },
+      data: { reviewStatus: 'APPROVED' },
+    });
     const checkInRes = await request(app.getHttpServer())
       .post('/parking/check-in')
       .set('Authorization', `Bearer ${staff.token}`)
@@ -222,6 +226,10 @@ describe('Stage 3 — Vehicles, Parking, QR Flow, Concurrency & Rollback (e2e)',
       .send({ licensePlate: '59B2-67890', vehicleType: VehicleType.MOTORBIKE })
       .expect(201);
 
+    await prisma.vehicle.update({
+      where: { id: vRes.body.data.id },
+      data: { reviewStatus: 'APPROVED' },
+    });
     const [r1, r2] = await Promise.all([
       request(app.getHttpServer())
         .post('/parking/check-in')
@@ -248,6 +256,10 @@ describe('Stage 3 — Vehicles, Parking, QR Flow, Concurrency & Rollback (e2e)',
       .send({ licensePlate: '59C3-11122', vehicleType: VehicleType.MOTORBIKE })
       .expect(201);
 
+    await prisma.vehicle.update({
+      where: { id: vRes.body.data.id },
+      data: { reviewStatus: 'APPROVED' },
+    });
     const checkIn = await request(app.getHttpServer())
       .post('/parking/check-in')
       .set('Authorization', `Bearer ${staff.token}`)
@@ -365,6 +377,10 @@ describe('Stage 3 — Vehicles, Parking, QR Flow, Concurrency & Rollback (e2e)',
       .send({ licensePlate: '59D4-44556', vehicleType: VehicleType.CAR })
       .expect(201);
 
+    await prisma.vehicle.update({
+      where: { id: vRes.body.data.id },
+      data: { reviewStatus: 'APPROVED' },
+    });
     const checkIn = await request(app.getHttpServer())
       .post('/parking/check-in')
       .set('Authorization', `Bearer ${staff1.token}`)
@@ -421,6 +437,10 @@ describe('Stage 3 — Vehicles, Parking, QR Flow, Concurrency & Rollback (e2e)',
       .send({ licensePlate: '59E5-77889', vehicleType: VehicleType.MOTORBIKE })
       .expect(201);
 
+    await prisma.vehicle.update({
+      where: { id: vRes.body.data.id },
+      data: { reviewStatus: 'APPROVED' },
+    });
     const checkIn = await request(app.getHttpServer())
       .post('/parking/check-in')
       .set('Authorization', `Bearer ${staff.token}`)

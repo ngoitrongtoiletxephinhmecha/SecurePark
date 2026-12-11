@@ -17,6 +17,7 @@ import { Request, Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { ResidentReadyGuard } from '../common/guards/resident-ready.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { RequestWithId } from '../common/middleware/request-id.middleware';
 import { AuthenticatedUser } from '../common/types/auth-user.type';
@@ -33,7 +34,7 @@ export class QrController {
 
   @Post('issue/:sessionId')
   @HttpCode(HttpStatus.CREATED)
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, ResidentReadyGuard)
   @Roles(UserRole.CUSTOMER)
   @ApiOperation({
     summary:

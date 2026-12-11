@@ -6,7 +6,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { SecurityEventType, SecuritySeverity, UserRole, UserStatus } from '@prisma/client';
+import {
+  Prisma,
+  ReviewStatus,
+  SecurityEventType,
+  SecuritySeverity,
+  UserRole,
+  UserStatus,
+} from '@prisma/client';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { hashPassword, verifyPassword } from '../common/crypto/password-hash.util';
 import { AuthenticatedUser, JwtAccessPayload } from '../common/types/auth-user.type';
@@ -15,6 +22,8 @@ import { maskEmail } from '../common/utils/security-sanitizer.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../security/audit.service';
 import { AuditContext, SafeUserView, UsersService } from '../users/users.service';
+import { AccountAccessService } from './account-access.service';
+import { DEMO_ACCOUNT_EMAILS, DEMO_EXAMPLE_PASSWORD } from './demo-accounts';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -40,7 +49,34 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly usersService: UsersService,
     private readonly auditService: AuditService,
+    private readonly accountAccess: AccountAccessService,
   ) {}
+
+  async listDemoAccounts() {
+    if (
+      this.configService.get<string>('NODE_ENV') !== 'development' ||
+      this.configService.get<string>('DEMO_ACCOUNTS_ENABLED') !== 'true'
+    ) {
+      return { accounts: [] };
+    }
+    const roles = [UserRole.ADMIN, UserRole.STAFF, UserRole.CUSTOMER];
+    const seededAccounts = roles.map((role) => ({ role, email: DEMO_ACCOUNT_EMAILS[role] }));
+    const activeAccounts = await this.prisma.user.findMany({
+      where: { OR: seededAccounts, status: UserStatus.ACTIVE },
+      select: { email: true },
+    });
+    const activeEmails = new Set(activeAccounts.map(({ email }) => email));
+    const accounts = seededAccounts.filter(({ email }) => activeEmails.has(email));
+    return {
+      accounts,
+      // Only the public sample password is available to the demo UI. A custom value remains private.
+      examplePassword:
+        accounts.length > 0 &&
+        this.configService.get<string>('SEED_DEMO_PASSWORD') === DEMO_EXAMPLE_PASSWORD
+          ? DEMO_EXAMPLE_PASSWORD
+          : undefined,
+    };
+  }
 
   private hashToken(rawToken: string): string {
     return createHash('sha256').update(rawToken, 'utf8').digest('hex');
@@ -90,54 +126,68 @@ export class AuthService {
     const refreshExpiresAt = new Date(now.getTime() + this.getRefreshTtlMs());
     const deviceLabel = this.resolveDeviceLabel(dto.deviceLabel, userAgent);
 
-    const { user, session } = await this.prisma.$transaction(async (tx) => {
-      const createdUser = await tx.user.create({
-        data: {
-          id: userId,
-          fullName: dto.fullName,
-          email,
-          passwordHash,
-          phoneEncrypted,
-          role: UserRole.CUSTOMER,
-          status: UserStatus.ACTIVE,
-        },
-      });
-
-      const createdSession = await tx.loginSession.create({
-        data: {
-          userId: createdUser.id,
-          deviceLabel,
-          lastSeenAt: now,
-          expiresAt: refreshExpiresAt,
-        },
-      });
-
-      await tx.refreshToken.create({
-        data: {
-          loginSessionId: createdSession.id,
-          tokenHash: refreshTokenHash,
-          expiresAt: refreshExpiresAt,
-        },
-      });
-
-      await this.auditService.recordEvent(
-        {
-          userId: createdUser.id,
-          eventType: SecurityEventType.LOGIN_SUCCESS,
-          severity: SecuritySeverity.INFO,
-          ipAddress: context?.ipAddress,
-          requestId: context?.requestId,
-          description: 'Customer registered and initiated authenticated session.',
-          metadata: {
+    const { user, session } = await this.prisma
+      .$transaction(async (tx) => {
+        const createdUser = await tx.user.create({
+          data: {
+            id: userId,
+            fullName: dto.fullName,
+            email,
+            passwordHash,
+            phoneEncrypted,
             role: UserRole.CUSTOMER,
-            sessionId: createdSession.id,
+            status: UserStatus.ACTIVE,
+            residentStatus: ReviewStatus.PENDING,
+            requestedRoomCode: dto.roomCode,
           },
-        },
-        tx,
-      );
+        });
 
-      return { user: createdUser, session: createdSession };
-    });
+        const createdSession = await tx.loginSession.create({
+          data: {
+            userId: createdUser.id,
+            deviceLabel,
+            lastSeenAt: now,
+            expiresAt: refreshExpiresAt,
+          },
+        });
+
+        await tx.refreshToken.create({
+          data: {
+            loginSessionId: createdSession.id,
+            tokenHash: refreshTokenHash,
+            expiresAt: refreshExpiresAt,
+          },
+        });
+
+        await this.auditService.recordEvent(
+          {
+            userId: createdUser.id,
+            eventType: SecurityEventType.LOGIN_SUCCESS,
+            severity: SecuritySeverity.INFO,
+            ipAddress: context?.ipAddress,
+            requestId: context?.requestId,
+            description: 'Customer registered and initiated authenticated session.',
+            metadata: {
+              role: UserRole.CUSTOMER,
+              sessionId: createdSession.id,
+            },
+          },
+          tx,
+        );
+
+        return { user: createdUser, session: createdSession };
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          throw new ConflictException({
+            code: 'EMAIL_ALREADY_EXISTS',
+            message: 'An account with this email already exists.',
+          });
+        }
+        throw error;
+      });
+
+    this.accountAccess.startVerification(user.id);
 
     const accessToken = await this.signAccessToken({
       sub: user.id,
@@ -214,6 +264,19 @@ export class AuthService {
     const deviceLabel = this.resolveDeviceLabel(dto.deviceLabel, userAgent);
 
     const session = await this.prisma.$transaction(async (tx) => {
+      // Serialize session creation with password resets and account locks.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR NO KEY UPDATE`;
+      const current = await tx.user.findUnique({ where: { id: user.id } });
+      if (
+        !current ||
+        current.status !== UserStatus.ACTIVE ||
+        current.passwordHash !== user.passwordHash
+      ) {
+        throw new UnauthorizedException({
+          code: 'INVALID_CREDENTIALS',
+          message: 'Invalid email or password.',
+        });
+      }
       const createdSession = await tx.loginSession.create({
         data: {
           userId: user.id,
@@ -276,6 +339,7 @@ export class AuthService {
   ): Promise<never> {
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR NO KEY UPDATE`;
       await tx.loginSession.updateMany({
         where: { id: loginSessionId, revokedAt: null },
         data: { revokedAt: now },
@@ -360,6 +424,18 @@ export class AuthService {
     const newRefreshExpiresAt = new Date(now.getTime() + this.getRefreshTtlMs());
 
     const rotated = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${user.id}::uuid FOR NO KEY UPDATE`;
+      const sessions = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM login_sessions
+        WHERE id = ${loginSession.id}::uuid AND revoked_at IS NULL AND expires_at > now()
+        FOR UPDATE
+      `;
+      if (sessions.length === 0) {
+        throw new UnauthorizedException({
+          code: 'SESSION_EXPIRED',
+          message: 'Session has expired or been revoked.',
+        });
+      }
       const updated = await tx.refreshToken.updateMany({
         where: {
           id: existingToken.id,

@@ -37,6 +37,10 @@ class EnvironmentVariables {
   SWAGGER_ENABLED?: string;
 
   @IsOptional()
+  @IsBooleanString()
+  DEMO_ACCOUNTS_ENABLED?: string;
+
+  @IsOptional()
   @IsString()
   CORS_ORIGINS?: string;
 
