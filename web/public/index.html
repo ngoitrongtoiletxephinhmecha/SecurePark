@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SecurePark · Vận hành</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main id="signin" class="signin">
+    <div class="signin-intro">
+      <div class="brand"><span class="mark" aria-hidden="true">P</span> SecurePark</div>
+      <h1>Quản lý bãi xe</h1>
+      <p>Dành cho quản trị viên và nhân viên cổng.</p>
+    </div>
+    <form id="login-form" class="panel signin-form">
+      <h2>Đăng nhập</h2>
+      <label>Email <input name="email" type="email" autocomplete="username" maxlength="255" required></label>
+      <label>Mật khẩu <input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+      <p class="message" role="status"></p>
+      <button class="primary" type="submit">Đăng nhập</button>
+      <section id="demo-accounts" class="demo-accounts" aria-labelledby="demo-title" hidden>
+        <h3 id="demo-title">Tài khoản demo</h3>
+        <div id="demo-options" class="demo-options"></div>
+      </section>
+      <button class="text-button" type="button" id="forgot">Quên mật khẩu?</button>
+    </form>
+  </main>
+  <div id="workspace" class="workspace" hidden>
+    <aside class="sidebar">
+      <div class="brand"><span class="mark" aria-hidden="true">P</span> SecurePark</div>
+      <nav id="nav" aria-label="Vận hành bãi xe"></nav>
+      <div class="account-strip">
+        <strong id="account-name"></strong>
+        <span id="account-role"></span>
+        <button id="logout" type="button">Đăng xuất</button>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="page-header">
+        <h1 id="title"></h1>
+        <button id="reload" type="button">Tải lại</button>
+      </header>
+      <div id="feedback" class="message" role="status"></div>
+      <div id="content"></div>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-header">
+      <h2 id="dialog-title"></h2>
+      <button id="close-dialog" type="button">Đóng</button>
+    </div>
+    <div id="dialog-body"></div>
+  </dialog>
+</body>
+</html>
