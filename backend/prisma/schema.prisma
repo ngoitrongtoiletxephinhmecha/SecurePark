@@ -18,17 +18,6 @@ enum UserStatus {
   LOCKED
 }
 
-enum ReviewStatus {
-  PENDING
-  APPROVED
-  REJECTED
-}
-
-enum AccountCodePurpose {
-  VERIFY_EMAIL
-  RESET_PASSWORD
-}
-
 enum VehicleType {
   MOTORBIKE
   CAR
@@ -74,11 +63,6 @@ enum SecurityEventType {
   RATE_LIMIT_HIT
   DECRYPTION_FAILED
   ALERT_STATUS_CHANGED
-  EMAIL_VERIFIED
-  PASSWORD_RESET
-  RESIDENT_REVIEWED
-  VEHICLE_REVIEWED
-  ROOM_UPDATED
 }
 
 enum AlertStatus {
@@ -88,78 +72,44 @@ enum AlertStatus {
 }
 
 model User {
-  id                 String        @id @default(uuid()) @db.Uuid
-  fullName           String        @map("full_name") @db.VarChar(120)
-  email              String        @unique @db.VarChar(255)
-  passwordHash       String        @map("password_hash")
-  phoneEncrypted     String?       @map("phone_encrypted")
-  role               UserRole      @default(CUSTOMER)
-  status             UserStatus    @default(ACTIVE)
-  emailVerifiedAt    DateTime?     @map("email_verified_at") @db.Timestamptz(3)
-  residentStatus     ReviewStatus? @map("resident_status")
-  requestedRoomCode  String?       @map("requested_room_code") @db.VarChar(40)
-  roomId             String?       @map("room_id") @db.Uuid
-  residentReviewNote String?       @map("resident_review_note") @db.VarChar(500)
-  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String     @id @default(uuid()) @db.Uuid
+  fullName       String     @map("full_name") @db.VarChar(120)
+  email          String     @unique @db.VarChar(255)
+  passwordHash   String     @map("password_hash")
+  phoneEncrypted String?    @map("phone_encrypted")
+  role           UserRole   @default(CUSTOMER)
+  status         UserStatus @default(ACTIVE)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  vehicles         Vehicle[]
-  customerSessions ParkingSession[] @relation("CustomerParkingSessions")
-  staffInSessions  ParkingSession[] @relation("StaffInParkingSessions")
-  staffOutSessions ParkingSession[] @relation("StaffOutParkingSessions")
-  loginSessions    LoginSession[]
-  securityLogs     SecurityLog[]
-  handledAlerts    SecurityAlert[]  @relation("AlertHandler")
-  accountCodes     AccountCode[]
-  room             Room?            @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  vehicles            Vehicle[]
+  customerSessions    ParkingSession[] @relation("CustomerParkingSessions")
+  staffInSessions     ParkingSession[] @relation("StaffInParkingSessions")
+  staffOutSessions    ParkingSession[] @relation("StaffOutParkingSessions")
+  loginSessions       LoginSession[]
+  securityLogs        SecurityLog[]
+  handledAlerts       SecurityAlert[]  @relation("AlertHandler")
 
-  @@index([residentStatus])
-  @@index([roomId])
   @@map("users")
 }
 
-model Room {
-  id        String  @id @default(uuid()) @db.Uuid
-  code      String  @unique @db.VarChar(40)
-  name      String  @db.VarChar(120)
-  active    Boolean @default(true)
-  residents User[]
-
-  @@map("rooms")
-}
-
-model AccountCode {
-  userId    String             @map("user_id") @db.Uuid
-  purpose   AccountCodePurpose
-  codeHash  String             @unique @map("code_hash") @db.VarChar(64)
-  issuedAt  DateTime           @map("issued_at") @db.Timestamptz(3)
-  expiresAt DateTime           @map("expires_at") @db.Timestamptz(3)
-  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@id([userId, purpose])
-  @@map("account_codes")
-}
-
 model Vehicle {
-  id                     String       @id @default(uuid()) @db.Uuid
-  userId                 String       @map("user_id") @db.Uuid
-  licensePlateRaw        String       @map("license_plate_raw") @db.VarChar(32)
-  licensePlateNormalized String       @map("license_plate_normalized") @db.VarChar(32)
-  vehicleType            VehicleType  @map("vehicle_type")
-  brand                  String?      @db.VarChar(60)
-  color                  String?      @db.VarChar(40)
-  archivedAt             DateTime?    @map("archived_at") @db.Timestamptz(3)
-  reviewStatus           ReviewStatus @default(PENDING) @map("review_status")
-  reviewNote             String?      @map("review_note") @db.VarChar(500)
-  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                     String      @id @default(uuid()) @db.Uuid
+  userId                 String      @map("user_id") @db.Uuid
+  licensePlateRaw        String      @map("license_plate_raw") @db.VarChar(32)
+  licensePlateNormalized String      @map("license_plate_normalized") @db.VarChar(32)
+  vehicleType            VehicleType @map("vehicle_type")
+  brand                  String?     @db.VarChar(60)
+  color                  String?     @db.VarChar(40)
+  archivedAt             DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt              DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user            User             @relation(fields: [userId], references: [id], onDelete: Restrict)
   parkingSessions ParkingSession[]
 
   @@index([userId])
   @@index([licensePlateNormalized])
-  @@index([reviewStatus])
   @@map("vehicles")
 }
 

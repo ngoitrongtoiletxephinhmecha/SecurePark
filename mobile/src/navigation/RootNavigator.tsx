@@ -1,8 +1,6 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
-import { GuideProvider } from '../context/GuideContext';
 import { PinUnlockScreen } from '../screens/auth/PinUnlockScreen';
-import { ResidentApprovalScreen } from '../screens/auth/ResidentApprovalScreen';
 import { SplashScreen } from '../screens/auth/SplashScreen';
 import { AdminNavigator } from './AdminNavigator';
 import { AuthNavigator } from './AuthNavigator';
@@ -24,18 +22,13 @@ export function RootNavigator() {
     return <PinUnlockScreen />;
   }
 
-  if (user.role === 'CUSTOMER' && user.residentStatus && user.residentStatus !== 'APPROVED') {
-    return <ResidentApprovalScreen />;
+  if (user.role === 'STAFF') {
+    return <StaffNavigator />;
   }
 
-  const Navigator = user.role === 'STAFF'
-    ? StaffNavigator
-    : user.role === 'ADMIN'
-      ? AdminNavigator
-      : CustomerNavigator;
-  return (
-    <GuideProvider key={user.id + ':' + user.role} userId={user.id} role={user.role}>
-      <Navigator />
-    </GuideProvider>
-  );
+  if (user.role === 'ADMIN') {
+    return <AdminNavigator />;
+  }
+
+  return <CustomerNavigator />;
 }

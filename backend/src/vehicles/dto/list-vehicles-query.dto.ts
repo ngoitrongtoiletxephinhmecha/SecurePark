@@ -1,9 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ReviewStatus } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
-  IsEnum,
   IsInt,
   IsOptional,
   IsString,
@@ -45,8 +43,4 @@ export class ListVehiclesQueryDto {
   @IsString()
   @MaxLength(32)
   search?: string;
-
-  @IsOptional()
-  @IsEnum(ReviewStatus)
-  reviewStatus?: ReviewStatus;
 }

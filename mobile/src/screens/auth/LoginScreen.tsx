@@ -1,6 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Lock, LogIn, ShieldCheck } from 'lucide-react-native';
 import React, { useState } from 'react';
@@ -12,11 +11,8 @@ import { AppInput } from '../../components/AppInput';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { useAuth } from '../../context/AuthContext';
 import { AuthStackParamList } from '../../navigation/types';
-import { authApi } from '../../services/endpoints';
 import { colors, elevation, gradients, radius, spacing } from '../../theme/tokens';
-import { UserRole } from '../../types/api';
 import { extractApiError } from '../../utils/formatters';
-import { ForgotPasswordForm } from './ForgotPasswordForm';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Email không hợp lệ'),
@@ -26,28 +22,13 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
-const demoRoleLabels: Record<UserRole, string> = {
-  ADMIN: 'Quản trị viên',
-  STAFF: 'Nhân viên',
-  CUSTOMER: 'Cư dân',
-};
-
 export function LoginScreen({ navigation }: Props) {
   const { login, noticeMessage, clearNotice } = useAuth();
   const [serverError, setServerError] = useState<string | null>(null);
-  const [forgotPassword, setForgotPassword] = useState(false);
-  const [passwordReset, setPasswordReset] = useState(false);
-  const { data: demo } = useQuery({
-    queryKey: ['demo-accounts'],
-    queryFn: authApi.getDemoAccounts,
-    retry: false,
-  });
 
   const {
     control,
     handleSubmit,
-    setValue,
-    clearErrors,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -57,21 +38,12 @@ export function LoginScreen({ navigation }: Props) {
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
     clearNotice();
-    setPasswordReset(false);
     try {
       await login(values.email, values.password);
     } catch (err) {
       setServerError(extractApiError(err).message);
     }
   };
-
-  if (forgotPassword) {
-    return <ForgotPasswordForm onBack={(reset) => {
-      setServerError(null);
-      setPasswordReset(Boolean(reset));
-      setForgotPassword(false);
-    }} />;
-  }
 
   return (
     <ScreenContainer includeBottomInset>
@@ -98,12 +70,6 @@ export function LoginScreen({ navigation }: Props) {
       {noticeMessage ? (
         <View style={styles.noticeBox}>
           <Text style={styles.noticeText}>{noticeMessage}</Text>
-        </View>
-      ) : null}
-
-      {passwordReset ? (
-        <View style={styles.noticeBox}>
-          <Text style={styles.noticeText}>Đã đổi mật khẩu. Bạn có thể đăng nhập bằng mật khẩu mới.</Text>
         </View>
       ) : null}
 
@@ -162,36 +128,6 @@ export function LoginScreen({ navigation }: Props) {
           icon={<LogIn size={18} color={colors.white} />}
           style={styles.submitBtn}
         />
-
-        {!!demo?.accounts.length && (
-          <View style={styles.demoSection}>
-            <Text style={styles.demoHeading}>Tài khoản demo</Text>
-            <View style={styles.demoOptions}>
-              {demo.accounts.map(({ role, email }) => (
-                <AppButton
-                  key={role}
-                  title={demoRoleLabels[role]}
-                  variant="outline"
-                  disabled={isSubmitting}
-                  onPress={() => {
-                    setValue('email', email);
-                    setValue('password', demo.examplePassword ?? '');
-                    clearErrors();
-                    setServerError(null);
-                  }}
-                />
-              ))}
-            </View>
-          </View>
-        )}
-
-        <TouchableOpacity
-          style={styles.registerLink}
-          onPress={() => setForgotPassword(true)}
-          accessibilityRole="button"
-        >
-          <Text style={styles.registerAccent}>Quên mật khẩu?</Text>
-        </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.registerLink}
@@ -316,23 +252,6 @@ const styles = StyleSheet.create({
   },
   submitBtn: {
     marginTop: spacing.xs,
-  },
-  demoSection: {
-    marginTop: spacing.lg,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceMuted,
-    gap: spacing.sm,
-  },
-  demoHeading: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  demoOptions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
   },
   registerLink: {
     minHeight: 48,

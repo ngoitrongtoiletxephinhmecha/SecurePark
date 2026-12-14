@@ -8,7 +8,6 @@ import {
 import {
   ParkingStatus,
   Prisma,
-  ReviewStatus,
   SecurityEventType,
   SecuritySeverity,
   UserRole,
@@ -20,7 +19,6 @@ import { normalizeLicensePlate } from '../common/utils/normalization.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../security/audit.service';
 import { AuditContext } from '../users/users.service';
-import { lockVehicle } from '../vehicles/lock-vehicle';
 import { CheckInDto } from './dto/check-in.dto';
 import { CheckOutDto } from './dto/check-out.dto';
 import { ListParkingQueryDto } from './dto/list-parking-query.dto';
@@ -114,39 +112,42 @@ export class ParkingService {
   }
 
   async checkIn(dto: CheckInDto, staff: AuthenticatedUser, context?: AuditContext) {
+    const vehicle = await this.prisma.vehicle.findUnique({
+      where: { id: dto.vehicleId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    if (!vehicle) {
+      throw new NotFoundException({
+        code: 'VEHICLE_NOT_FOUND',
+        message: 'Vehicle not found.',
+      });
+    }
+
+    if (vehicle.archivedAt !== null) {
+      throw new ConflictException({
+        code: 'VEHICLE_ARCHIVED',
+        message: 'Cannot check in an archived vehicle.',
+      });
+    }
+
+    if (vehicle.user.status !== UserStatus.ACTIVE) {
+      throw new ConflictException({
+        code: 'OWNER_ACCOUNT_LOCKED',
+        message: 'Vehicle owner account is currently locked.',
+      });
+    }
+
     try {
       const session = await this.prisma.$transaction(async (tx) => {
-        await lockVehicle(tx, dto.vehicleId);
-        const vehicle = await tx.vehicle.findUnique({ where: { id: dto.vehicleId } });
-        if (!vehicle) {
-          throw new NotFoundException({ code: 'VEHICLE_NOT_FOUND', message: 'Không tìm thấy xe.' });
-        }
-        if (vehicle.archivedAt) {
-          throw new ConflictException({ code: 'VEHICLE_ARCHIVED', message: 'Xe đã lưu trữ.' });
-        }
-        const [owner] = await tx.$queryRaw<
-          { status: UserStatus; resident_status: ReviewStatus | null }[]
-        >`
-          SELECT status, resident_status FROM users WHERE id = ${vehicle.userId}::uuid FOR SHARE
-        `;
-        if (owner.status !== UserStatus.ACTIVE) {
-          throw new ConflictException({
-            code: 'OWNER_ACCOUNT_LOCKED',
-            message: 'Tài khoản chủ xe đang bị khóa.',
-          });
-        }
-        if (owner.resident_status && owner.resident_status !== ReviewStatus.APPROVED) {
-          throw new ConflictException({
-            code: 'RESIDENT_APPROVAL_REQUIRED',
-            message: 'Hồ sơ cư dân của chủ xe chưa được duyệt.',
-          });
-        }
-        if (vehicle.reviewStatus !== ReviewStatus.APPROVED) {
-          throw new ConflictException({
-            code: 'VEHICLE_APPROVAL_REQUIRED',
-            message: 'Xe chưa được xác nhận.',
-          });
-        }
         const created = await tx.parkingSession.create({
           data: {
             vehicleId: vehicle.id,

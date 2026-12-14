@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { BarChart, PieChart } from 'react-native-gifted-charts';
-import { InfoTip } from '../../components/InfoTip';
 import { PageHeader } from '../../components/PageHeader';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { ErrorView, LoadingView } from '../../components/StateView';
@@ -167,11 +166,6 @@ export function AdminSecurityDashboardScreen() {
               <Text style={styles.kpiLabel}>Dùng lại Refresh</Text>
             </View>
           </View>
-
-          <InfoTip
-            title="QR dùng lại là gì?"
-            description="Hệ thống từ chối vé QR đã dùng để trả xe nếu vé đó được quét thêm lần nữa."
-          />
 
           <Text style={styles.sectionTitle}>Cảnh báo gần đây</Text>
           <View style={styles.recentCard}>

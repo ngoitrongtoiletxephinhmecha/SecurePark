@@ -19,21 +19,19 @@ import { Request } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { ResidentReadyGuard } from '../common/guards/resident-ready.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { RequestWithId } from '../common/middleware/request-id.middleware';
 import { AuthenticatedUser } from '../common/types/auth-user.type';
 import { extractClientIp } from '../common/utils/security-sanitizer.util';
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { ListVehiclesQueryDto } from './dto/list-vehicles-query.dto';
-import { ReviewVehicleDto } from './dto/review-vehicle.dto';
 import { SearchVehiclesQueryDto } from './dto/search-vehicles-query.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 import { VehiclesService } from './vehicles.service';
 
 @ApiTags('Vehicles')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard, ResidentReadyGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('vehicles')
 export class VehiclesController {
   constructor(private readonly vehiclesService: VehiclesService) {}
@@ -87,20 +85,6 @@ export class VehiclesController {
   ) {
     return this.vehiclesService.updateVehicle(id, user, dto, {
       ipAddress: extractClientIp(req as Request),
-      requestId: req.requestId,
-    });
-  }
-
-  @Patch(':id/review')
-  @Roles(UserRole.ADMIN)
-  async reviewVehicle(
-    @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser() user: AuthenticatedUser,
-    @Body() dto: ReviewVehicleDto,
-    @Req() req: RequestWithId,
-  ) {
-    return this.vehiclesService.reviewVehicle(id, user, dto, {
-      ipAddress: extractClientIp(req),
       requestId: req.requestId,
     });
   }

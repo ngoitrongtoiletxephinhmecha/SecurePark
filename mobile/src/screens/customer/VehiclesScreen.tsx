@@ -23,13 +23,6 @@ type Props = CompositeScreenProps<
   NativeStackScreenProps<CustomerStackParamList>
 >;
 
-function reviewBadge(vehicle: VehicleItem) {
-  if (vehicle.activeSession) return { label: 'ĐANG GỬI', tone: 'primary' } as const;
-  if (vehicle.reviewStatus === 'PENDING') return { label: 'CHỜ XÁC NHẬN', tone: 'warning' } as const;
-  if (vehicle.reviewStatus === 'REJECTED') return { label: 'CẦN CẬP NHẬT', tone: 'error' } as const;
-  return { label: 'SẴN SÀNG', tone: 'success' } as const;
-}
-
 export function VehiclesScreen({ navigation }: Props) {
   const queryClient = useQueryClient();
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleItem | null>(null);
@@ -153,7 +146,10 @@ export function VehiclesScreen({ navigation }: Props) {
                   <View style={styles.cardContent}>
                     <View style={styles.topRow}>
                       <LicensePlateBadge plate={vehicle.licensePlateRaw} size="sm" />
-                      <StatusBadge {...reviewBadge(vehicle)} />
+                      <StatusBadge
+                        label={isParked ? 'ĐANG GỬI' : 'SẴN SÀNG'}
+                        tone={isParked ? 'primary' : 'success'}
+                      />
                     </View>
                     <Text style={styles.vehicleMeta} numberOfLines={1}>
                       {details}
@@ -207,9 +203,11 @@ export function VehiclesScreen({ navigation }: Props) {
                 </View>
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Trạng thái</Text>
-                  <StatusBadge {...reviewBadge(selectedVehicle)} />
+                  <StatusBadge
+                    label={selectedVehicle.activeSession ? 'ĐANG GỬI TRONG BÃI' : 'SẴN SÀNG'}
+                    tone={selectedVehicle.activeSession ? 'primary' : 'success'}
+                  />
                 </View>
-                {selectedVehicle.reviewNote ? <Text style={styles.detailValue}>{selectedVehicle.reviewNote}</Text> : null}
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Đăng ký lúc</Text>
                   <Text style={styles.detailValue}>

@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import {
   Prisma,
-  ReviewStatus,
   SecurityEventType,
   SecuritySeverity,
   User,
@@ -31,11 +30,6 @@ export interface SafeUserView {
   phone: string | null;
   role: UserRole;
   status: UserStatus;
-  emailVerifiedAt: Date | null;
-  residentStatus: ReviewStatus | null;
-  requestedRoomCode: string | null;
-  residentReviewNote: string | null;
-  roomId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -98,11 +92,6 @@ export class UsersService {
       phone,
       role: user.role,
       status: user.status,
-      emailVerifiedAt: user.emailVerifiedAt,
-      residentStatus: user.residentStatus,
-      requestedRoomCode: user.requestedRoomCode,
-      residentReviewNote: user.residentReviewNote,
-      roomId: user.roomId,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };
@@ -152,9 +141,6 @@ export class UsersService {
     if (query.status) {
       where.status = query.status;
     }
-    if (query.residentStatus) {
-      where.residentStatus = query.residentStatus;
-    }
     if (query.search && query.search.trim().length > 0) {
       const term = query.search.trim();
       where.OR = [
@@ -168,7 +154,6 @@ export class UsersService {
       this.prisma.user.count({ where }),
       this.prisma.user.findMany({
         where,
-        include: { room: { select: { id: true, code: true, name: true } } },
         orderBy: { createdAt: 'desc' },
         skip,
         take: query.limit,
@@ -185,11 +170,6 @@ export class UsersService {
           phoneMasked: this.maskPhone(decryptedPhone),
           role: user.role,
           status: user.status,
-          emailVerifiedAt: user.emailVerifiedAt,
-          residentStatus: user.residentStatus,
-          requestedRoomCode: user.requestedRoomCode,
-          residentReviewNote: user.residentReviewNote,
-          room: user.room,
           createdAt: user.createdAt,
           updatedAt: user.updatedAt,
         };

@@ -224,8 +224,7 @@ export function StaffCheckInScreen() {
           </Text>
           {searchQuery.data?.map((vehicle) => {
             const isSelected = selectedVehicle?.id === vehicle.id;
-            const needsApproval = vehicle.eligibleForParking === false;
-            const unavailable = vehicle.isCurrentlyParked || !vehicle.ownerActive || needsApproval;
+            const unavailable = vehicle.isCurrentlyParked || !vehicle.ownerActive;
 
             return (
               <View
@@ -240,14 +239,14 @@ export function StaffCheckInScreen() {
                         ? 'ĐANG TRONG BÃI'
                         : !vehicle.ownerActive
                           ? 'CHỦ XE BỊ KHÓA'
-                          : needsApproval ? 'CHƯA ĐƯỢC DUYỆT' : 'SẴN SÀNG'
+                          : 'SẴN SÀNG'
                     }
                     tone={
                       vehicle.isCurrentlyParked
                         ? 'warning'
                         : !vehicle.ownerActive
                           ? 'error'
-                          : needsApproval ? 'warning' : 'success'
+                          : 'success'
                     }
                   />
                 </View>
@@ -265,9 +264,7 @@ export function StaffCheckInScreen() {
                       ? 'Xe đang gửi trong bãi'
                       : !vehicle.ownerActive
                         ? 'Tài khoản chủ xe bị khóa'
-                        : needsApproval
-                          ? 'Chưa đủ điều kiện gửi xe'
-                          : isSelected
+                        : isSelected
                           ? 'Đang chọn để xác nhận'
                           : 'Chọn xe này để check-in'
                   }

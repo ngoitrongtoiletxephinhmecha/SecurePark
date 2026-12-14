@@ -4,7 +4,6 @@ import { PinLockRecord } from '../security/pinCrypto';
 
 const REFRESH_TOKEN_KEY = 'sp_refresh_token';
 const PIN_RECORD_PREFIX = 'sp_pin_state_';
-const GUIDE_SEEN_PREFIX = 'sp_guide_seen_v1_';
 
 const memoryFallbackStore = new Map<string, string>();
 
@@ -43,18 +42,6 @@ export async function loadRefreshToken(): Promise<string | null> {
 
 export async function clearRefreshToken(): Promise<void> {
   await deleteItem(REFRESH_TOKEN_KEY);
-}
-
-function guideStorageKey(userId: string): string {
-  return GUIDE_SEEN_PREFIX + userId.replace(/[^a-zA-Z0-9._-]/g, '_');
-}
-
-export async function loadGuideSeen(userId: string): Promise<boolean> {
-  return (await getItem(guideStorageKey(userId))) === 'seen';
-}
-
-export async function saveGuideSeen(userId: string): Promise<void> {
-  await setItem(guideStorageKey(userId), 'seen');
 }
 
 function pinStorageKey(userId: string): string {

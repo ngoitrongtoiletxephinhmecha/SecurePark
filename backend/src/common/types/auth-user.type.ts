@@ -1,4 +1,4 @@
-import { ReviewStatus, UserRole } from '@prisma/client';
+import { UserRole } from '@prisma/client';
 
 export interface JwtAccessPayload {
   sub: string;
@@ -16,5 +16,4 @@ export interface AuthenticatedUser {
   role: UserRole;
   email: string;
   fullName: string;
-  residentStatus?: ReviewStatus | null;
 }

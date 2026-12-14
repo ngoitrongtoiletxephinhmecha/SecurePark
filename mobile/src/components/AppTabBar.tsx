@@ -2,8 +2,6 @@ import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import React from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { GuideCard } from './GuideCard';
-import { useGuide } from '../context/GuideContext';
 import { colors, radius, spacing } from '../theme/tokens';
 
 /**
@@ -12,10 +10,8 @@ import { colors, radius, spacing } from '../theme/tokens';
  */
 export function AppTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const { step, index: guideIndex, total, move, dismiss } = useGuide();
-  const guideTarget = state.routes.find((route) => route.name === step?.tab);
 
-  const tabBar = (
+  return (
     <View
       style={[
         styles.container,
@@ -34,7 +30,6 @@ export function AppTabBar({ state, descriptors, navigation }: BottomTabBarProps)
               : route.name;
 
         const isFocused = state.index === index;
-        const isGuideTarget = guideTarget?.key === route.key;
 
         const onPress = () => {
           const event = navigation.emit({
@@ -64,11 +59,7 @@ export function AppTabBar({ state, descriptors, navigation }: BottomTabBarProps)
             accessibilityLabel={options.tabBarAccessibilityLabel ?? label}
             onPress={onPress}
             onLongPress={onLongPress}
-            style={[
-              styles.tabItem,
-              isFocused && styles.tabItemActive,
-              isGuideTarget && styles.tabItemGuide,
-            ]}
+            style={[styles.tabItem, isFocused && styles.tabItemActive]}
             activeOpacity={0.82}
           >
             <View style={[styles.topPill, isFocused && styles.topPillActive]} />
@@ -89,31 +80,6 @@ export function AppTabBar({ state, descriptors, navigation }: BottomTabBarProps)
           </TouchableOpacity>
         );
       })}
-    </View>
-  );
-
-  if (!step || !guideTarget) return tabBar;
-
-  return (
-    <View>
-      <GuideCard
-        index={guideIndex}
-        total={total}
-        title={step.title}
-        instructions={step.instructions}
-        note={step.note}
-        onSkip={dismiss}
-        onBack={() => move(-1)}
-        onNext={guideIndex === total - 1 ? dismiss : () => move(1)}
-      />
-      <View style={styles.guidePointers} pointerEvents="none" accessibilityElementsHidden>
-        {state.routes.map((route) => (
-          <View key={route.key} style={styles.guidePointerSlot}>
-            {route.key === guideTarget.key && <View style={styles.guidePointer} />}
-          </View>
-        ))}
-      </View>
-      {tabBar}
     </View>
   );
 }
@@ -153,30 +119,6 @@ const styles = StyleSheet.create({
   },
   tabItemActive: {
     backgroundColor: colors.primarySoft,
-  },
-  tabItemGuide: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primary,
-    borderWidth: 1,
-  },
-  guidePointers: {
-    flexDirection: 'row',
-    paddingHorizontal: spacing.sm,
-    gap: 4,
-  },
-  guidePointerSlot: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  guidePointer: {
-    width: 0,
-    height: 0,
-    borderTopWidth: 8,
-    borderTopColor: colors.primary,
-    borderLeftWidth: 8,
-    borderLeftColor: 'transparent',
-    borderRightWidth: 8,
-    borderRightColor: 'transparent',
   },
   topPill: {
     width: 22,

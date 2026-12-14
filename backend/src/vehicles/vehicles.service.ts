@@ -8,7 +8,6 @@ import {
 import {
   ParkingStatus,
   Prisma,
-  ReviewStatus,
   SecurityEventType,
   SecuritySeverity,
   UserRole,
@@ -20,10 +19,8 @@ import { AuditService } from '../security/audit.service';
 import { AuditContext } from '../users/users.service';
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
 import { ListVehiclesQueryDto } from './dto/list-vehicles-query.dto';
-import { ReviewVehicleDto } from './dto/review-vehicle.dto';
 import { SearchVehiclesQueryDto } from './dto/search-vehicles-query.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
-import { lockVehicle } from './lock-vehicle';
 
 @Injectable()
 export class VehiclesService {
@@ -47,9 +44,8 @@ export class VehiclesService {
     vehicleId: string,
     actor: AuthenticatedUser,
     context?: AuditContext,
-    db: Prisma.TransactionClient = this.prisma,
   ) {
-    const vehicle = await db.vehicle.findUnique({
+    const vehicle = await this.prisma.vehicle.findUnique({
       where: { id: vehicleId },
       include: {
         parkingSessions: {
@@ -101,9 +97,6 @@ export class VehiclesService {
     if (!query.includeArchived) {
       where.archivedAt = null;
     }
-    if (query.reviewStatus) {
-      where.reviewStatus = query.reviewStatus;
-    }
 
     if (query.search && query.search.trim().length > 0) {
       const normalizedSearch = normalizeLicensePlate(query.search);
@@ -149,8 +142,6 @@ export class VehiclesService {
       brand: v.brand,
       color: v.color,
       archivedAt: v.archivedAt,
-      reviewStatus: v.reviewStatus,
-      reviewNote: v.reviewNote,
       createdAt: v.createdAt,
       updatedAt: v.updatedAt,
       activeSession: v.parkingSessions[0] ?? null,
@@ -194,13 +185,11 @@ export class VehiclesService {
         vehicleType: true,
         brand: true,
         color: true,
-        reviewStatus: true,
         user: {
           select: {
             id: true,
             fullName: true,
             status: true,
-            residentStatus: true,
           },
         },
         parkingSessions: {
@@ -220,11 +209,6 @@ export class VehiclesService {
       color: v.color,
       ownerName: v.user.fullName,
       ownerActive: v.user.status === 'ACTIVE',
-      eligibleForParking:
-        v.user.status === 'ACTIVE' &&
-        (!v.user.residentStatus || v.user.residentStatus === ReviewStatus.APPROVED) &&
-        v.reviewStatus === ReviewStatus.APPROVED,
-      reviewStatus: v.reviewStatus,
       isCurrentlyParked: v.parkingSessions.length > 0,
       activeSessionId: v.parkingSessions[0]?.id ?? null,
     }));
@@ -285,8 +269,6 @@ export class VehiclesService {
       brand: vehicle.brand,
       color: vehicle.color,
       archivedAt: vehicle.archivedAt,
-      reviewStatus: vehicle.reviewStatus,
-      reviewNote: vehicle.reviewNote,
       createdAt: vehicle.createdAt,
       updatedAt: vehicle.updatedAt,
       activeSession: vehicle.parkingSessions[0] ?? null,
@@ -299,55 +281,45 @@ export class VehiclesService {
     dto: UpdateVehicleDto,
     context?: AuditContext,
   ) {
-    try {
-      return await this.prisma.$transaction(async (tx) => {
-        await lockVehicle(tx, vehicleId);
-        const vehicle = await this.assertOwnershipOrAdmin(vehicleId, actor, context, tx);
+    const vehicle = await this.assertOwnershipOrAdmin(vehicleId, actor, context);
 
-        if (vehicle.archivedAt !== null) {
-          throw new ConflictException({
-            code: 'VEHICLE_ARCHIVED',
-            message: 'Archived vehicles cannot be modified.',
-          });
-        }
+    if (vehicle.archivedAt !== null) {
+      throw new ConflictException({
+        code: 'VEHICLE_ARCHIVED',
+        message: 'Archived vehicles cannot be modified.',
+      });
+    }
 
-        const data: Prisma.VehicleUpdateInput = {};
-        if (dto.licensePlate !== undefined) {
-          const normalizedPlate = this.normalizeAndValidatePlate(dto.licensePlate);
-          data.licensePlateRaw = dto.licensePlate;
-          data.licensePlateNormalized = normalizedPlate;
-        }
-
-        if (dto.vehicleType !== undefined) {
-          data.vehicleType = dto.vehicleType;
-        }
-        if (dto.brand !== undefined) {
-          data.brand = dto.brand;
-        }
-        if (dto.color !== undefined) {
-          data.color = dto.color;
-        }
-
-        const changedIdentity =
-          (data.licensePlateNormalized !== undefined &&
-            data.licensePlateNormalized !== vehicle.licensePlateNormalized) ||
-          (dto.vehicleType !== undefined && dto.vehicleType !== vehicle.vehicleType) ||
-          (dto.brand !== undefined && dto.brand !== vehicle.brand) ||
-          (dto.color !== undefined && dto.color !== vehicle.color);
-        if (changedIdentity && vehicle.parkingSessions.length > 0) {
-          throw new ConflictException({
-            code: 'VEHICLE_HAS_ACTIVE_PARKING_SESSION',
-            message: 'Cannot change vehicle details while the vehicle is currently parked.',
-          });
-        }
-        if (changedIdentity || vehicle.reviewStatus === ReviewStatus.REJECTED) {
-          data.reviewStatus = ReviewStatus.PENDING;
-          data.reviewNote = null;
-        }
-        return tx.vehicle.update({
-          where: { id: vehicleId },
-          data,
+    const data: Prisma.VehicleUpdateInput = {};
+    if (dto.licensePlate !== undefined) {
+      const normalizedPlate = this.normalizeAndValidatePlate(dto.licensePlate);
+      if (
+        normalizedPlate !== vehicle.licensePlateNormalized &&
+        vehicle.parkingSessions.length > 0
+      ) {
+        throw new ConflictException({
+          code: 'VEHICLE_HAS_ACTIVE_PARKING_SESSION',
+          message: 'Cannot change license plate while the vehicle is currently parked.',
         });
+      }
+      data.licensePlateRaw = dto.licensePlate;
+      data.licensePlateNormalized = normalizedPlate;
+    }
+
+    if (dto.vehicleType !== undefined) {
+      data.vehicleType = dto.vehicleType;
+    }
+    if (dto.brand !== undefined) {
+      data.brand = dto.brand;
+    }
+    if (dto.color !== undefined) {
+      data.color = dto.color;
+    }
+
+    try {
+      return await this.prisma.vehicle.update({
+        where: { id: vehicleId },
+        data,
       });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -361,78 +333,30 @@ export class VehiclesService {
   }
 
   async archiveVehicle(vehicleId: string, actor: AuthenticatedUser, context?: AuditContext) {
-    return this.prisma.$transaction(async (tx) => {
-      await lockVehicle(tx, vehicleId);
-      const vehicle = await this.assertOwnershipOrAdmin(vehicleId, actor, context, tx);
+    const vehicle = await this.assertOwnershipOrAdmin(vehicleId, actor, context);
 
-      if (vehicle.archivedAt !== null) {
-        return { id: vehicle.id, archivedAt: vehicle.archivedAt };
-      }
-
-      if (vehicle.parkingSessions.length > 0) {
-        throw new ConflictException({
-          code: 'VEHICLE_HAS_ACTIVE_PARKING_SESSION',
-          message: 'Cannot archive a vehicle while it has an active parking session.',
-        });
-      }
-
-      return tx.vehicle.update({
-        where: { id: vehicleId },
-        data: { archivedAt: new Date() },
-        select: {
-          id: true,
-          licensePlateRaw: true,
-          licensePlateNormalized: true,
-          archivedAt: true,
-        },
-      });
-    });
-  }
-
-  async reviewVehicle(
-    vehicleId: string,
-    actor: AuthenticatedUser,
-    dto: ReviewVehicleDto,
-    context?: AuditContext,
-  ) {
-    if (dto.decision === ReviewStatus.APPROVED && !dto.ownershipChecked) {
-      throw new BadRequestException('Cần đối chiếu giấy đăng ký xe hoặc giấy ủy quyền.');
+    if (vehicle.archivedAt !== null) {
+      return { id: vehicle.id, archivedAt: vehicle.archivedAt };
     }
-    if (dto.decision === ReviewStatus.REJECTED && !dto.note) {
-      throw new BadRequestException('Nhập lý do từ chối để cư dân có thể cập nhật thông tin xe.');
-    }
-    return this.prisma.$transaction(async (tx) => {
-      await lockVehicle(tx, vehicleId);
-      const vehicle = await this.assertOwnershipOrAdmin(vehicleId, actor, context, tx);
-      if (
-        vehicle.updatedAt.getTime() !== Date.parse(dto.expectedUpdatedAt) ||
-        vehicle.archivedAt ||
-        vehicle.reviewStatus !== ReviewStatus.PENDING
-      ) {
-        throw new ConflictException(
-          'Xe đã thay đổi hoặc không còn chờ xác nhận. Tải lại danh sách.',
-        );
-      }
-      const updated = await tx.vehicle.update({
-        where: { id: vehicle.id },
-        data: { reviewStatus: dto.decision, reviewNote: dto.note || null },
+
+    if (vehicle.parkingSessions.length > 0) {
+      throw new ConflictException({
+        code: 'VEHICLE_HAS_ACTIVE_PARKING_SESSION',
+        message: 'Cannot archive a vehicle while it has an active parking session.',
       });
-      await this.auditService.recordEvent(
-        {
-          ...context,
-          userId: actor.userId,
-          eventType: SecurityEventType.VEHICLE_REVIEWED,
-          severity: SecuritySeverity.INFO,
-          description: 'An administrator reviewed a vehicle record.',
-          metadata: {
-            targetUserId: vehicle.userId,
-            vehicleId: vehicle.id,
-            newStatus: dto.decision,
-          },
-        },
-        tx,
-      );
-      return updated;
+    }
+
+    const updated = await this.prisma.vehicle.update({
+      where: { id: vehicleId },
+      data: { archivedAt: new Date() },
+      select: {
+        id: true,
+        licensePlateRaw: true,
+        licensePlateNormalized: true,
+        archivedAt: true,
+      },
     });
+
+    return updated;
   }
 }

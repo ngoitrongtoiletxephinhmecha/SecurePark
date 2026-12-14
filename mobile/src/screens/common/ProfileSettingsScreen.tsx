@@ -3,7 +3,6 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   Fingerprint,
-  Info,
   KeyRound,
   Lock,
   LogOut,
@@ -16,12 +15,10 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Platform, StyleSheet, Switch, Text, View } from 'react-native';
 import { AppButton } from '../../components/AppButton';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { EmailVerificationForm } from '../../components/EmailVerificationForm';
 import { ListRow } from '../../components/ListRow';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
-import { useGuide } from '../../context/GuideContext';
 import { CustomerStackParamList } from '../../navigation/types';
 import { authenticateWithBiometrics, getBiometricCapability } from '../../security/biometrics';
 import { assessDeviceIntegrity } from '../../security/deviceSecurity';
@@ -37,7 +34,6 @@ function mapRoleLabel(role?: string) {
 export function ProfileSettingsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<CustomerStackParamList>>();
   const { user, pinRecord, logout, toggleBiometrics, setAppLocked } = useAuth();
-  const { start: startGuide } = useGuide();
 
   const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [biometricLabel, setBiometricLabel] = useState('Sinh trắc học');
@@ -122,20 +118,11 @@ export function ProfileSettingsScreen() {
 
       <Text style={styles.groupLabel}>TÀI KHOẢN</Text>
       <View style={styles.groupGap}>
-        <EmailVerificationForm />
         <ListRow
           title="Chỉnh sửa hồ sơ"
           subtitle="Cập nhật họ tên và số điện thoại liên hệ"
           leftIcon={<UserCog size={20} color={colors.primary} />}
           onPress={() => navigation.navigate('EditProfile')}
-        />
-        <ListRow
-          title="Hướng dẫn sử dụng"
-          leftIcon={<Info size={20} color={colors.primary} />}
-          onPress={() => {
-            if (user?.role !== 'CUSTOMER' && navigation.canGoBack()) navigation.goBack();
-            startGuide();
-          }}
         />
       </View>
 

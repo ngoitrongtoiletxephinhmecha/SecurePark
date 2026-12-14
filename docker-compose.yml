@@ -1,10 +1,4 @@
 services:
-  mailpit:
-    image: axllent/mailpit:v1.34.1
-    profiles: ["mail"]
-    ports:
-      - "127.0.0.1:8025:8025"
-
   postgres:
     image: postgres:17-alpine
     container_name: securepark-db

@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AppButton } from '../../components/AppButton';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { InfoTip } from '../../components/InfoTip';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { EmptyView, ErrorView, LoadingView } from '../../components/StateView';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -85,10 +84,6 @@ export function SessionsScreen() {
           variant="outline"
           disabled={otherActiveCount === 0 || isMutating}
           onPress={() => setConfirmTarget('ALL_OTHERS')}
-        />
-        <InfoTip
-          title="Thu hồi phiên là gì?"
-          description="Thiết bị có phiên bị thu hồi sẽ phải đăng nhập lại. Nút thu hồi tất cả phiên khác giữ phiên trên thiết bị bạn đang dùng."
         />
       </View>
 
