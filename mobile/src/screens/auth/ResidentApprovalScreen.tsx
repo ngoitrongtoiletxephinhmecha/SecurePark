@@ -51,6 +51,11 @@ export function ResidentApprovalScreen() {
           <View style={styles.card}>
             <Text style={styles.title}>{rejected ? 'Hồ sơ đã bị từ chối' : 'Chờ ban quản lý duyệt'}</Text>
             {user.residentReviewNote ? <Text style={styles.copy}>{user.residentReviewNote}</Text> : null}
+            <Text style={styles.copy}>
+              {rejected
+                ? 'Kiểm tra lý do, sửa mã phòng nếu cần rồi bấm “Gửi lại hồ sơ”.'
+                : 'Kiểm tra mã phòng bên dưới. Nếu sai, sửa lại rồi bấm “Cập nhật mã phòng”.'}
+            </Text>
             <AppInput label="Mã phòng" value={roomCode} onChangeText={setRoomCode} autoCapitalize="characters" />
             <AppButton
               title={rejected ? 'Gửi lại hồ sơ' : 'Cập nhật mã phòng'}
@@ -61,6 +66,11 @@ export function ResidentApprovalScreen() {
         )}
         {message ? <Text accessibilityLiveRegion="polite" style={styles.copy}>{message}</Text> : null}
         {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
+        {user?.emailVerifiedAt && (
+          <Text style={styles.copy}>
+            Sau khi ban quản lý báo đã duyệt, bấm “Cập nhật trạng thái” để vào ứng dụng và bắt đầu đăng ký xe.
+          </Text>
+        )}
         <AppButton title="Cập nhật trạng thái" variant="secondary" disabled={busy} onPress={() => void run('refresh')} />
         <AppButton title="Đăng xuất" variant="outline" disabled={busy} onPress={() => void run('logout')} />
       </View>

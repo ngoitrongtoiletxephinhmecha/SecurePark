@@ -32,7 +32,13 @@
       <div class="brand"><span class="mark" aria-hidden="true">P</span> SecurePark</div>
       <nav id="nav" aria-label="Vận hành bãi xe"></nav>
       <div class="account-strip">
-        <strong id="account-name"></strong>
+        <div class="account-heading">
+          <strong id="account-name"></strong>
+          <button id="open-guide" class="guide-trigger" type="button" aria-label="Mở hướng dẫn sử dụng"
+                  title="Hướng dẫn sử dụng" aria-haspopup="dialog" aria-controls="guide">
+            <span aria-hidden="true">?</span>
+          </button>
+        </div>
         <span id="account-role"></span>
         <button id="logout" type="button">Đăng xuất</button>
       </div>
@@ -52,6 +58,23 @@
       <button id="close-dialog" type="button">Đóng</button>
     </div>
     <div id="dialog-body"></div>
+  </dialog>
+  <dialog id="guide" class="guide-dialog" aria-labelledby="guide-title">
+    <div id="guide-spotlight" class="guide-spotlight" aria-hidden="true" hidden></div>
+    <section id="guide-card" class="guide-card">
+      <div class="guide-header">
+        <span id="guide-progress" class="guide-progress" aria-live="polite"></span>
+        <button id="guide-skip" class="text-button" type="button">Bỏ qua</button>
+      </div>
+      <h2 id="guide-title" tabindex="-1"></h2>
+      <ol id="guide-instructions" class="guide-instructions"></ol>
+      <p id="guide-note" class="guide-note"></p>
+      <button id="guide-open" class="guide-open" type="button"></button>
+      <div class="guide-actions">
+        <button id="guide-back" type="button">Quay lại</button>
+        <button id="guide-next" class="primary" type="button">Tiếp theo</button>
+      </div>
+    </section>
   </dialog>
 </body>
 </html>

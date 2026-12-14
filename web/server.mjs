@@ -12,10 +12,13 @@ if (!['http:', 'https:'].includes(backend.protocol) ||
 const requestBackend = backend.protocol === 'https:' ? requestHttps : requestHttp;
 
 const files = new Map([
-  ['/', ['index.html', 'text/html']],
-  ['/app.js', ['app.js', 'text/javascript']],
-  ['/ui.js', ['ui.js', 'text/javascript']],
-  ['/styles.css', ['styles.css', 'text/css']],
+  ['/', ['public/index.html', 'text/html']],
+  ['/app.js', ['public/app.js', 'text/javascript']],
+  ['/guide.js', ['public/guide.js', 'text/javascript']],
+  ['/ui.js', ['public/ui.js', 'text/javascript']],
+  ['/qr-camera.js', ['public/qr-camera.js', 'text/javascript']],
+  ['/jsqr.js', ['node_modules/jsqr/dist/jsQR.js', 'text/javascript']],
+  ['/styles.css', ['public/styles.css', 'text/css']],
 ]);
 
 function sendError(response, status, code, message) {
@@ -85,7 +88,7 @@ const server = createServer(async (request, response) => {
 
   try {
     const [filename, contentType] = file;
-    const body = await readFile(new URL('public/' + filename, import.meta.url));
+    const body = await readFile(new URL(filename, import.meta.url));
     response.writeHead(200, {
       'Content-Type': contentType + '; charset=utf-8',
       'Content-Length': body.length,

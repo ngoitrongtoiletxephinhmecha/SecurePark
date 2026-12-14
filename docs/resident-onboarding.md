@@ -53,6 +53,7 @@ npm.cmd run start:dev
 Mở thêm một PowerShell tại thư mục SecurePark để chạy web.
 
 ```powershell
+npm.cmd --prefix web ci
 npm.cmd --prefix web start
 ```
 
@@ -68,7 +69,7 @@ npm.cmd --prefix web start
 2. Trên điện thoại, đăng ký một email demo mới cùng mã phòng `A101`. Mở Mailpit, sao chép mã nhận được và dán vào màn hình **Xác minh email**.
 3. Trên web, mở **Tài khoản**, lọc hồ sơ **Chờ duyệt**, chọn cư dân, đối chiếu hồ sơ quản lý phòng rồi duyệt. Nếu từ chối, nhập lý do để cư dân sửa lại mã phòng và nộp lại.
 4. Trên điện thoại, nhấn **Cập nhật trạng thái** rồi đăng ký xe mới. Trong web admin, mở **Xác nhận xe**. Sau khi kiểm tra giấy đăng ký hoặc giấy ủy quyền, xác nhận xe. Cư dân có thể chỉnh sửa và gửi lại hồ sơ xe đã bị từ chối.
-5. Đăng nhập nhân viên trên web, mở **Nhận xe**, tìm biển số rồi xác nhận xe vào. Nhân viên xem được xe trong bãi và lịch sử. Để trả xe, dùng camera trên trình duyệt có hỗ trợ quét mã trong ngữ cảnh an toàn (HTTPS hoặc localhost), nhập token QR nếu có, hoặc quét bằng app nhân viên.
+5. Đăng nhập nhân viên trên web, mở **Nhận xe**, tìm biển số rồi xác nhận xe vào. Nhân viên xem được xe trong bãi và lịch sử. Để trả xe, mở web trên máy trực cổng qua **http://localhost:5173/** hoặc HTTPS, vào **Trả xe → Mở camera** và cho phép trình duyệt dùng webcam. Đưa vé QR trên iPhone vào khung hình. Web đọc QR ngay trong trình duyệt, sau đó gửi mã vé tới backend để kiểm tra trước khi nhân viên nhập biển số và xác nhận xe ra. Có thể nhập mã vé trực tiếp hoặc quét bằng app nhân viên.
 6. Để demo **Quên mật khẩu**, đăng xuất, mở tính năng từ màn hình đăng nhập, lấy mã trong Mailpit, rồi đặt mật khẩu mới. Các phiên cũ sẽ bị thu hồi. Với tài khoản cũ đã hoạt động, xác minh email từ màn hình **Cài đặt** trên app hoặc **Email tài khoản** trên web trước khi thử đặt lại mật khẩu.
 
 Hồ sơ cư dân và xe được tạo trước migration giữ quyền sử dụng hiện có. Admin có thể gán phòng cho cư dân cũ sau khi họ xác minh email. Số điện thoại vẫn là thông tin liên hệ tùy chọn.

@@ -1,11 +1,18 @@
 import { announce, badge, bindForm, button, byId, choice, confirmCheck, el, form, helpTip, input, label,
   line, muted, note, panel, plate, stats, table, time } from './ui.js';
+import { createGuide } from './guide.js';
 
 const content = byId('content');
 const feedback = byId('feedback');
 const dialog = byId('dialog');
 const loginForm = byId('login-form');
 const loginMessage = loginForm.querySelector('.message');
+const openGuide = byId('open-guide');
+const currentNavButton = () => byId('nav').querySelector('[aria-current="page"]');
+const guide = createGuide(byId('guide'), (page) => {
+  showPage(page);
+  currentNavButton()?.focus();
+});
 const adminNav = [
   ['dashboard', 'Tổng quan'], ['active', 'Xe trong bãi'], ['users', 'Tài khoản'],
   ['rooms', 'Phòng'], ['vehicles', 'Xác nhận xe'], ['logs', 'Nhật ký'],
@@ -58,6 +65,7 @@ async function request(path, { method = 'GET', body, token } = {}) {
 
 function resetSession(message = '') {
   pageScope?.abort();
+  guide.hide();
   session = null;
   refreshFlight = null;
   if (dialog.open) dialog.close();
@@ -115,7 +123,10 @@ function showPage(id, message = '') {
   pageId = id;
   byId('title').textContent = navItems().find(([key]) => key === id)[1];
   const nav = navItems().map(([key, text]) =>
-    button(text, () => showPage(key), { 'aria-current': key === id ? 'page' : undefined }));
+    button(text, () => showPage(key), {
+      'aria-current': key === id ? 'page' : undefined,
+      'data-guide-page': key,
+    }));
   byId('nav').replaceChildren(...nav);
   const view = el('div', { className: 'results', 'aria-live': 'polite' }, muted('Đang tải…'));
   content.replaceChildren(view);
@@ -157,6 +168,10 @@ bindForm(loginForm, async (values, node) => {
   byId('signin').hidden = true;
   byId('workspace').hidden = false;
   showPage(navItems()[0][0]);
+  guide.show(data.user, {
+    automatic: true,
+    returnFocus: currentNavButton(),
+  });
 });
 
 async function loadDemoAccounts() {
@@ -190,6 +205,9 @@ byId('logout').onclick = async () => {
   }
 };
 byId('reload').onclick = () => showPage(pageId);
+openGuide.onclick = () => {
+  if (session) guide.show(session.user, { returnFocus: openGuide });
+};
 byId('close-dialog').onclick = () => dialog.close();
 dialog.addEventListener('close', () => {
   if (!dialog.open) byId('dialog-body').replaceChildren();
@@ -447,10 +465,10 @@ function checkout(signal) {
     required: true, minLength: 16, maxLength: 256, autoComplete: 'off', spellcheck: false,
   });
   const qrInput = qrField.querySelector('input');
-  async function verify(qrToken) {
+  async function verify(qrToken, verificationSignal = signal) {
     details.replaceChildren();
     const { data } = await post('/qr/verify-exit', { qrToken });
-    if (signal.aborted) return;
+    if (verificationSignal.aborted) return;
     qrInput.value = '';
     details.replaceChildren(panel([
       el('h2', {}, 'Đối chiếu xe tại cổng'),
@@ -464,40 +482,47 @@ function checkout(signal) {
       }),
     ]));
   }
-  const camera = window.isSecureContext && navigator.mediaDevices?.getUserMedia && window.BarcodeDetector
-    ? button('Mở camera', () => void scanQr(verify, signal)) : muted('Bạn có thể dùng ứng dụng nhân viên để quét QR nếu trình duyệt này không hỗ trợ camera quét mã.');
+  const camera = window.isSecureContext && navigator.mediaDevices?.getUserMedia
+    ? button('Mở camera', () => void scanQr(verify, signal))
+    : muted('Để quét QR bằng camera, hãy mở web qua localhost hoặc HTTPS trên trình duyệt có quyền truy cập camera.');
   return el('div', { className: 'results' }, [
     panel([form([qrField], 'Kiểm tra vé', ({ qrToken }) => verify(qrToken.trim())), camera]), details,
   ]);
 }
 
 async function scanQr(verify, signal) {
+  if (signal.aborted) return;
   const video = el('video', { muted: true, playsInline: true });
   const message = el('p', { className: 'message', role: 'status' });
-  const dialogClosed = new AbortController();
-  dialog.addEventListener('close', () => dialogClosed.abort(), { once: true });
-  showDialog('Quét vé lấy xe', el('div', {}, [video, message]));
-  let stream;
+  const retry = button('Quét lại', () => void scanQr(verify, signal), { hidden: true });
+  const scan = new AbortController();
+  const stop = () => scan.abort();
+  const listenerOptions = { once: true, signal: scan.signal };
+  showDialog('Quét vé lấy xe', el('div', { className: 'results' }, [video, message, retry]));
+  signal.addEventListener('abort', stop, listenerOptions);
+  dialog.addEventListener('close', stop, listenerOptions);
+  announce(message, 'Cho phép dùng camera rồi đưa vé QR trên điện thoại vào khung hình.');
+
   try {
-    const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-    if (signal.aborted || dialogClosed.signal.aborted) return;
-    video.srcObject = stream;
-    await video.play();
-    while (!signal.aborted && !dialogClosed.signal.aborted) {
-      const [code] = await detector.detect(video);
-      if (signal.aborted || dialogClosed.signal.aborted) return;
-      if (code?.rawValue) {
-        await verify(code.rawValue);
-        if (!signal.aborted && !dialogClosed.signal.aborted) dialog.close();
-        return;
-      }
-      await new Promise((done) => setTimeout(done, 200));
-    }
+    const { readQrFromCamera } = await import('./qr-camera.js');
+    const code = await readQrFromCamera(video, scan.signal);
+    if (!dialog.open || scan.signal.aborted || !code) return;
+    announce(message, 'Đang kiểm tra vé…');
+    await verify(code, scan.signal);
+    if (!scan.signal.aborted && dialog.open) dialog.close();
   } catch (error) {
-    if (!signal.aborted && !dialogClosed.signal.aborted) announce(message, error.message, true);
+    if (scan.signal.aborted || !dialog.open) return;
+    const cameraErrors = {
+      NotAllowedError: 'Hãy cho phép trang SecurePark sử dụng camera trong cài đặt trình duyệt và Windows.',
+      NotFoundError: 'Không tìm thấy camera. Kiểm tra webcam rồi bấm “Quét lại”.',
+      NotReadableError: 'Không mở được camera. Đóng ứng dụng khác đang dùng camera rồi bấm “Quét lại”.',
+    };
+    video.hidden = true;
+    announce(message, cameraErrors[error.name] ?? error.message, true);
+    retry.hidden = false;
+    retry.focus();
   } finally {
-    stream?.getTracks().forEach((track) => track.stop());
+    stop();
   }
 }
 

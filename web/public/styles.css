@@ -57,6 +57,10 @@ nav button:hover:not(:disabled), nav button[aria-current="page"] { background: #
 .account-strip span { color: #cad9f1; font-size: .875rem; }
 .account-strip button { justify-self: start; background: transparent; color: white; border-color: #53709e; }
 .account-strip button:hover:not(:disabled) { background: #263f68; }
+.account-heading { display: flex; align-items: center; gap: .15rem; min-width: 0; }
+.account-heading strong { overflow-wrap: anywhere; }
+.account-strip .guide-trigger { display: grid; place-items: center; flex: 0 0 2.75rem; height: 2.75rem; padding: 0; border-color: transparent; }
+.guide-trigger span { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1px solid currentColor; border-radius: 50%; color: inherit; line-height: 1; }
 .main { padding: clamp(1rem, 4vw, 2.7rem); }
 .page-header, .dialog-header { display: flex; justify-content: space-between; gap: 1rem; align-items: center; margin-bottom: 1.3rem; }
 #content { display: grid; gap: 1rem; }
@@ -102,6 +106,16 @@ meter::-moz-meter-bar { background: #3e76d8; }
 dialog { border: 1px solid var(--line); border-radius: .9rem; color: var(--ink); width: min(38rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); padding: 1.2rem; }
 dialog::backdrop { background: #101d3680; }
 dialog .dialog-header { margin-bottom: 1rem; }
+.guide-dialog { inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; overflow: hidden; }
+.guide-dialog::backdrop { background: transparent; }
+.guide-spotlight { position: absolute; border: 2px solid #8fb4ff; border-radius: .55rem; box-shadow: 0 0 0 150vmax #101d3690; pointer-events: none; }
+.guide-card { position: absolute; display: grid; gap: .65rem; width: min(26rem, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .85rem; background: white; box-shadow: 0 .8rem 2.5rem #101d3640; }
+.guide-header, .guide-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+.guide-progress { color: var(--blue); font-weight: 700; font-size: .875rem; }
+.guide-instructions { display: grid; gap: .4rem; margin: 0; padding-inline-start: 1.35rem; }
+.guide-note { padding: .6rem .75rem; border-radius: .5rem; background: #edf3fd; color: var(--quiet); font-size: .9rem; }
+.guide-open { justify-self: start; white-space: normal; text-align: start; }
+.guide-actions { justify-content: flex-end; }
 video { width: 100%; border-radius: .6rem; background: var(--navy); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; }
 @media (max-width: 760px) {
