@@ -1,8 +1,8 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ShieldCheck } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { Alert, Platform, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { AppButton } from '../../components/AppButton';
+import { InfoTip } from '../../components/InfoTip';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { useAuth } from '../../context/AuthContext';
 import { CustomerStackParamList } from '../../navigation/types';
@@ -96,12 +96,10 @@ export function PinSetupScreen({ navigation }: Props) {
 
   return (
     <ScreenContainer includeBottomInset>
-      <View style={styles.infoBanner}>
-        <ShieldCheck size={20} color={colors.primary} />
-        <Text style={styles.infoText}>
-          Mã PIN được băm bằng PBKDF2-HMAC-SHA256 (salt ngẫu nhiên) và lưu trong SecureStore.
-        </Text>
-      </View>
+      <InfoTip
+        title="Mã PIN khác mật khẩu thế nào?"
+        description="Mã PIN dùng để mở khóa SecurePark trên thiết bị này. Mật khẩu tài khoản dùng để đăng nhập, kể cả khi bạn đổi điện thoại."
+      />
 
       {errorMsg ? (
         <View style={styles.errorBox}>
@@ -182,21 +180,6 @@ export function PinSetupScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  infoBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.primarySoft,
-    padding: spacing.md,
-    borderRadius: radius.secondaryCard,
-    marginBottom: spacing.md,
-  },
-  infoText: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.primaryDark,
-    fontWeight: '500',
-  },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.primaryCard,

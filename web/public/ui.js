@@ -43,6 +43,23 @@ export function button(text, action, options = {}) {
   return el('button', { type: 'button', onclick: action, ...options }, text);
 }
 
+export function helpTip(control, label, description) {
+  const summary = el('summary', {
+    className: 'help-tip-trigger',
+    'aria-label': 'Giải thích ' + label,
+  }, el('span', { 'aria-hidden': 'true' }, 'i'));
+  const details = el('details', {
+    onkeydown: (event) => {
+      if (event.key === 'Escape' && event.currentTarget.open) {
+        event.preventDefault();
+        event.currentTarget.open = false;
+        summary.focus();
+      }
+    },
+  }, [summary, el('p', { className: 'help-tip-copy' }, description)]);
+  return el('div', { className: 'help-tip' }, [control, details]);
+}
+
 export function input(name, text, options = {}) {
   return el('label', {}, [text, el('input', { name, ...options })]);
 }
@@ -106,8 +123,11 @@ export function table(columns, rows) {
 }
 
 export function stats(items) {
-  return el('div', { className: 'stats' }, items.map(([caption, value]) =>
-    el('div', { className: 'panel stat' }, [
-      el('span', { className: 'muted' }, caption), el('strong', {}, String(value ?? 0)),
-    ])));
+  return el('div', { className: 'stats' }, items.map(([caption, value, description]) => {
+    const heading = el('span', { className: 'muted' }, caption);
+    return el('div', { className: 'panel stat' }, [
+      description ? helpTip(heading, caption, description) : heading,
+      el('strong', {}, String(value ?? 0)),
+    ]);
+  }));
 }

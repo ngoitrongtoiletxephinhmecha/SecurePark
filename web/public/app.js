@@ -1,4 +1,4 @@
-import { announce, badge, bindForm, button, byId, choice, confirmCheck, el, form, input, label,
+import { announce, badge, bindForm, button, byId, choice, confirmCheck, el, form, helpTip, input, label,
   line, muted, note, panel, plate, stats, table, time } from './ui.js';
 
 const content = byId('content');
@@ -239,7 +239,9 @@ async function dashboard() {
   return el('div', { className: 'results' }, [
     stats([
       ['Xe trong bãi', summary.activeParkingSessions], ['Cảnh báo đang mở', summary.openAlerts],
-      ['Đăng nhập thất bại', summary.loginFailedCount], ['QR đã dùng lại', summary.qrReplayCount],
+      ['Đăng nhập thất bại', summary.loginFailedCount],
+      ['QR đã dùng lại', summary.qrReplayCount,
+        'Số lần hệ thống từ chối một mã QR vì mã đó đã được dùng để trả xe.'],
     ]),
     panel([
       el('h2', {}, 'Sự kiện bảo mật trong 7 ngày'),
@@ -408,7 +410,12 @@ function alertsTable(items) {
   return table(['Cảnh báo', 'Mức độ', 'Trạng thái', 'Gần nhất', 'Thao tác'], items.map((item) => [
     line(item.title, item.description), badge(item.severity), badge(item.status),
     time(item.lastSeenAt), button('Cập nhật', () => edit('Xử lý cảnh báo', [
-      muted(item.title), choice('status', 'Trạng thái', alertStates, item.status),
+      muted(item.title),
+      helpTip(
+        choice('status', 'Trạng thái', alertStates, item.status),
+        'trạng thái cảnh báo',
+        'Chọn “Đã ghi nhận” khi bạn đã xem và đang kiểm tra. Chọn “Đã xử lý” khi đã hoàn tất việc xử lý.',
+      ),
       el('label', {}, ['Ghi chú xử lý', el('textarea', { name: 'resolutionNote', maxLength: 500, value: item.resolutionNote || '' })]),
     ], 'Lưu trạng thái', (values) => patch('/security/alerts/' + item.id + '/status', values), 'Đã cập nhật cảnh báo.')),
   ]));
