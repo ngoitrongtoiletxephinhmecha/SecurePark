@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SecurePark Production Android Network Security Configuration
+  - Disables cleartext HTTP globally
+  - Pins production API domain using SPKI SHA-256 (Primary + Backup Standby Pin)
+  - Generate live pins with: node scripts/extract-spki-pin.mjs <domain> 443
+-->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="false">
+    <trust-anchors>
+      <certificates src="system" />
+    </trust-anchors>
+  </base-config>
+
+  <domain-config cleartextTrafficPermitted="false">
+    <domain includeSubdomains="false">api.securepark.example.com</domain>
+    <pin-set expiration="2027-12-31">
+      <!-- Primary Leaf / Intermediate SPKI SHA-256 Pin (replace before production release) -->
+      <pin digest="SHA-256">AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</pin>
+      <!-- Mandatory Standby Backup SPKI SHA-256 Pin for zero-downtime certificate rotation -->
+      <pin digest="SHA-256">BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=</pin>
+    </pin-set>
+  </domain-config>
+</network-security-config>

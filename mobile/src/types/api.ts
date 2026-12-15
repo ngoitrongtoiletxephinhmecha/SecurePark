@@ -28,7 +28,14 @@ export type SecurityEventType =
   | 'VEHICLE_ACCESS_DENIED'
   | 'RATE_LIMIT_HIT'
   | 'DECRYPTION_FAILED'
-  | 'ALERT_STATUS_CHANGED';
+  | 'ALERT_STATUS_CHANGED'
+  | 'MFA_ENABLED'
+  | 'MFA_DISABLED'
+  | 'MFA_CHALLENGE_FAILED'
+  | 'MFA_RECOVERY_CODE_USED'
+  | 'ACCOUNT_TEMP_LOCKED'
+  | 'PASSWORD_CHANGED'
+  | 'ADMIN_PASSWORD_RESET';
 
 export interface ApiSuccessEnvelope<T, M = PaginationMeta> {
   data: T;
@@ -57,6 +64,7 @@ export interface UserProfile {
   phone: string | null;
   role: UserRole;
   status: UserStatus;
+  totpEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -68,6 +76,8 @@ export interface AdminUserListItem {
   phoneMasked: string | null;
   role: UserRole;
   status: UserStatus;
+  failedLoginCount?: number;
+  lockedUntil?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -83,6 +93,29 @@ export interface AuthTokenPair {
 export interface AuthResponse {
   user: UserProfile;
   tokens: AuthTokenPair;
+}
+
+export interface MfaLoginChallenge {
+  mfaRequired: true;
+  challengeToken: string;
+  expiresInSeconds: number;
+  email: string;
+}
+
+export type LoginApiResult = AuthResponse | MfaLoginChallenge;
+
+export interface MfaStatusResponse {
+  totpEnabled: boolean;
+  remainingBackupCodes: number;
+}
+
+export interface MfaSetupResponse {
+  secret: string;
+  otpauthUrl: string;
+  issuer: string;
+  accountEmail: string;
+  periodSeconds: number;
+  digits: number;
 }
 
 export interface LoginSessionItem {
@@ -243,4 +276,17 @@ export interface SecurityDashboardData {
     accessDenied: number;
   }>;
   recentAlerts: SecurityAlertItem[];
+}
+
+export interface SecurityCleanupReport {
+  retentionDays: number;
+  challengeRetentionHours: number;
+  deleted: {
+    mfaChallenges: number;
+    qrTokens: number;
+    refreshTokens: number;
+    loginSessions: number;
+    total: number;
+  };
+  executedAt: string;
 }

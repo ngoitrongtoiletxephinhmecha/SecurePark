@@ -4,11 +4,15 @@ import {
   ApiSuccessEnvelope,
   AuthResponse,
   IssuedQrTicket,
+  LoginApiResult,
   LoginSessionItem,
+  MfaSetupResponse,
+  MfaStatusResponse,
   PaginationMeta,
   ParkingSessionItem,
   ParkingStatus,
   SecurityAlertItem,
+  SecurityCleanupReport,
   SecurityDashboardData,
   SecurityEventType,
   SecurityLogItem,
@@ -34,8 +38,60 @@ export const authApi = {
     return res.data.data;
   },
 
-  async login(payload: { email: string; password: string }): Promise<AuthResponse> {
-    const res = await apiClient.post<ApiSuccessEnvelope<AuthResponse>>('/auth/login', payload);
+  async login(payload: { email: string; password: string }): Promise<LoginApiResult> {
+    const res = await apiClient.post<ApiSuccessEnvelope<LoginApiResult>>('/auth/login', payload);
+    return res.data.data;
+  },
+
+  async verifyMfaLogin(payload: {
+    challengeToken: string;
+    code: string;
+  }): Promise<AuthResponse> {
+    const res = await apiClient.post<ApiSuccessEnvelope<AuthResponse>>(
+      '/auth/mfa/verify-login',
+      payload,
+    );
+    return res.data.data;
+  },
+
+  async getMfaStatus(): Promise<MfaStatusResponse> {
+    const res = await apiClient.get<ApiSuccessEnvelope<MfaStatusResponse>>('/auth/mfa/status');
+    return res.data.data;
+  },
+
+  async setupMfa(currentPassword: string): Promise<MfaSetupResponse> {
+    const res = await apiClient.post<ApiSuccessEnvelope<MfaSetupResponse>>('/auth/mfa/setup', {
+      currentPassword,
+    });
+    return res.data.data;
+  },
+
+  async enableMfa(code: string): Promise<{ enabled: true; backupCodes: string[] }> {
+    const res = await apiClient.post<
+      ApiSuccessEnvelope<{ enabled: true; backupCodes: string[] }>
+    >('/auth/mfa/enable', { code });
+    return res.data.data;
+  },
+
+  async regenerateMfaBackupCodes(payload: {
+    currentPassword: string;
+    code: string;
+  }): Promise<{ backupCodes: string[] }> {
+    const res = await apiClient.post<ApiSuccessEnvelope<{ backupCodes: string[] }>>(
+      '/auth/mfa/backup-codes/regenerate',
+      payload,
+    );
+    return res.data.data;
+  },
+
+  async disableMfa(payload: {
+    currentPassword: string;
+    code: string;
+  }): Promise<{ disabled: true }> {
+    const res = await apiClient.post<ApiSuccessEnvelope<{ disabled: true }>>(
+      '/auth/mfa/disable',
+      payload,
+    );
     return res.data.data;
   },
 
@@ -53,6 +109,16 @@ export const authApi = {
 
   async getMe(): Promise<UserProfile> {
     const res = await apiClient.get<ApiSuccessEnvelope<UserProfile>>('/auth/me');
+    return res.data.data;
+  },
+
+  async changePassword(payload: {
+    currentPassword: string;
+    newPassword: string;
+  }): Promise<{ changed: true; revokedOtherSessionsCount: number }> {
+    const res = await apiClient.post<
+      ApiSuccessEnvelope<{ changed: true; revokedOtherSessionsCount: number }>
+    >('/auth/change-password', payload);
     return res.data.data;
   },
 };
@@ -92,6 +158,16 @@ export const usersApi = {
     phone?: string;
   }): Promise<UserProfile> {
     const res = await apiClient.post<ApiSuccessEnvelope<UserProfile>>('/users/staff', payload);
+    return res.data.data;
+  },
+
+  async adminResetPassword(
+    userId: string,
+    payload: { newPassword: string; reason?: string },
+  ): Promise<{ reset: true; targetUserId: string; revokedSessionsCount: number }> {
+    const res = await apiClient.post<
+      ApiSuccessEnvelope<{ reset: true; targetUserId: string; revokedSessionsCount: number }>
+    >(`/users/${userId}/reset-password`, payload);
     return res.data.data;
   },
 };
@@ -297,6 +373,13 @@ export const securityApi = {
     const res = await apiClient.patch<ApiSuccessEnvelope<SecurityAlertItem>>(
       `/security/alerts/${alertId}/status`,
       payload,
+    );
+    return res.data.data;
+  },
+
+  async runCleanup(): Promise<SecurityCleanupReport> {
+    const res = await apiClient.post<ApiSuccessEnvelope<SecurityCleanupReport>>(
+      '/security/cleanup',
     );
     return res.data.data;
   },

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
@@ -13,6 +13,26 @@ export class DecryptionError extends Error {
   }
 }
 
+export interface KeyRingPosture {
+  provider: string;
+  activeKeyId: string;
+  keyIds: string[];
+  weakKeyIds: string[];
+  isProductionSafe: boolean;
+}
+
+/**
+ * Detects placeholder / low-entropy AES-256 keys (such as all-zero `AAAA...=` dev keys).
+ * A genuine 32-byte CSPRNG key has ~30+ distinct byte values; fewer than 8 indicates a weak key.
+ */
+export function isWeakAesKey(keyBuf: Buffer): boolean {
+  if (keyBuf.length !== 32) {
+    return true;
+  }
+  const uniqueBytes = new Set<number>(keyBuf);
+  return uniqueBytes.size < 8;
+}
+
 /**
  * Provides authenticated AES-256-GCM field encryption with key-ring rotation
  * and Additional Authenticated Data (AAD) context binding.
@@ -21,19 +41,30 @@ export class DecryptionError extends Error {
  */
 @Injectable()
 export class EncryptionService {
+  private readonly logger = new Logger(EncryptionService.name);
+  private readonly provider: string;
   private readonly activeKeyId: string;
   private readonly keyRing: Map<string, Buffer>;
+  private readonly weakKeyIds: string[];
 
   constructor(configService: ConfigService) {
+    this.provider =
+      typeof configService.get === 'function'
+        ? configService.get<string>('KMS_PROVIDER', 'ENV_KEYRING')
+        : 'ENV_KEYRING';
     this.activeKeyId = configService.getOrThrow<string>('AES_ACTIVE_KEY_ID');
     const keysJson = configService.getOrThrow<string>('AES_KEYS_JSON');
     const parsed = JSON.parse(keysJson) as Record<string, string>;
 
     this.keyRing = new Map<string, Buffer>();
+    this.weakKeyIds = [];
     for (const [keyId, b64] of Object.entries(parsed)) {
       const keyBuf = Buffer.from(b64, 'base64');
       if (keyBuf.length !== 32) {
         throw new Error(`Invalid AES key length for keyId "${keyId}". Expected 32 bytes.`);
+      }
+      if (isWeakAesKey(keyBuf)) {
+        this.weakKeyIds.push(keyId);
       }
       this.keyRing.set(keyId, keyBuf);
     }
@@ -41,10 +72,51 @@ export class EncryptionService {
     if (!this.keyRing.has(this.activeKeyId)) {
       throw new Error(`Active AES key "${this.activeKeyId}" is not present in AES_KEYS_JSON.`);
     }
+
+    if (this.weakKeyIds.length > 0) {
+      this.logger.warn(
+        `Weak/placeholder AES key detected (${this.weakKeyIds.join(', ')}). Run "node scripts/generate-aes-key.mjs" and rotate via POST /security/rotate-encryption-key before production deployment.`,
+      );
+    }
   }
 
   getActiveKeyId(): string {
     return this.activeKeyId;
+  }
+
+  getKeyRingPosture(): KeyRingPosture {
+    return {
+      provider: this.provider,
+      activeKeyId: this.activeKeyId,
+      keyIds: Array.from(this.keyRing.keys()),
+      weakKeyIds: [...this.weakKeyIds],
+      isProductionSafe: this.weakKeyIds.length === 0,
+    };
+  }
+
+  extractKeyId(payload: string): string | null {
+    const parts = payload.split(':');
+    if (parts.length !== 5 || parts[0] !== 'v1' || !parts[1]) {
+      return null;
+    }
+    return parts[1];
+  }
+
+  /**
+   * Re-encrypts a ciphertext envelope with `activeKeyId` if it was encrypted using an older key.
+   * Preserves AAD binding so tampered records are rejected instead of silently re-encrypted.
+   */
+  reEncryptToActiveKey(
+    payload: string,
+    aadContext: string,
+  ): { payload: string; rotated: boolean; fromKeyId: string | null } {
+    const currentKeyId = this.extractKeyId(payload);
+    if (currentKeyId === this.activeKeyId) {
+      return { payload, rotated: false, fromKeyId: currentKeyId };
+    }
+    const plaintext = this.decrypt(payload, aadContext);
+    const reEncrypted = this.encrypt(plaintext, aadContext);
+    return { payload: reEncrypted, rotated: true, fromKeyId: currentKeyId };
   }
 
   /**

@@ -7,10 +7,11 @@ import {
   ArrowRight,
   BarChart3,
   Settings,
+  Trash2,
   Users,
 } from 'lucide-react-native';
-import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AppButton } from '../../components/AppButton';
 import { HeroHeader } from '../../components/HeroHeader';
 import { ScreenContainer } from '../../components/ScreenContainer';
@@ -46,10 +47,32 @@ function mapSeverityBadge(severity: SecuritySeverity) {
 
 export function AdminOverviewScreen({ navigation }: Props) {
   const { user } = useAuth();
+  const [cleaningUp, setCleaningUp] = useState(false);
   const dashQuery = useQuery({
     queryKey: ['security', 'dashboard', 7],
     queryFn: () => securityApi.getDashboard({ days: 7 }),
   });
+
+  const handleManualCleanup = async () => {
+    if (cleaningUp) return;
+    setCleaningUp(true);
+    try {
+      const report = await securityApi.runCleanup();
+      const d = report.deleted;
+      const summary = `Đã dọn ${d.total} bản ghi quá hạn (QR >${report.retentionDays} ngày: ${d.qrTokens}, Refresh Token: ${d.refreshTokens}, Phiên cũ: ${d.loginSessions}, Thử thách 2FA >${report.challengeRetentionHours}h: ${d.mfaChallenges}).`;
+      if (Platform.OS === 'web') {
+        window.alert(summary);
+      } else {
+        Alert.alert('Dọn rác Token hoàn tất', summary);
+      }
+    } catch (err) {
+      const msg = extractApiError(err).message;
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Không thể dọn token', msg);
+    } finally {
+      setCleaningUp(false);
+    }
+  };
 
   const data = dashQuery.data;
 
@@ -144,6 +167,14 @@ export function AdminOverviewScreen({ navigation }: Props) {
               variant="outline"
               onPress={() => navigation.navigate('Manage')}
               icon={<Users size={18} color={colors.primary} />}
+            />
+            <AppButton
+              title={cleaningUp ? 'Đang dọn token quá hạn...' : 'Dọn rác Token quá hạn'}
+              variant="secondary"
+              loading={cleaningUp}
+              disabled={cleaningUp}
+              onPress={() => void handleManualCleanup()}
+              icon={<Trash2 size={17} color={colors.primaryDark} />}
             />
           </View>
 

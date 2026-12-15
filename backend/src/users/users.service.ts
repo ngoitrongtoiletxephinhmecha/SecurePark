@@ -15,9 +15,11 @@ import {
 import { randomUUID } from 'node:crypto';
 import { DecryptionError, EncryptionService } from '../common/crypto/encryption.service';
 import { hashPassword } from '../common/crypto/password-hash.util';
+import { lockUserRow, runWithLockRetry } from '../common/database/row-lock.util';
 import { normalizeEmail } from '../common/utils/normalization.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../security/audit.service';
+import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
 import { CreateStaffDto } from './dto/create-staff.dto';
 import { ListUsersQueryDto } from './dto/list-users-query.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -30,6 +32,7 @@ export interface SafeUserView {
   phone: string | null;
   role: UserRole;
   status: UserStatus;
+  totpEnabled: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -92,6 +95,7 @@ export class UsersService {
       phone,
       role: user.role,
       status: user.status,
+      totpEnabled: Boolean(user.totpEnabled),
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };
@@ -170,6 +174,8 @@ export class UsersService {
           phoneMasked: this.maskPhone(decryptedPhone),
           role: user.role,
           status: user.status,
+          failedLoginCount: user.failedLoginCount,
+          lockedUntil: user.lockedUntil,
           createdAt: user.createdAt,
           updatedAt: user.updatedAt,
         };
@@ -235,53 +241,69 @@ export class UsersService {
     }
 
     const now = new Date();
-    const updatedUser = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.user.update({
-        where: { id: targetUserId },
-        data: { status: dto.status },
-      });
+    const updatedUser = await runWithLockRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        const lockedTarget = await lockUserRow(tx, targetUserId);
+        if (!lockedTarget) {
+          throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found.' });
+        }
 
-      let revokedCount = 0;
-      if (dto.status === UserStatus.LOCKED) {
-        const revokedSessions = await tx.loginSession.updateMany({
-          where: { userId: targetUserId, revokedAt: null },
-          data: { revokedAt: now },
-        });
-        revokedCount = revokedSessions.count;
-
-        await tx.refreshToken.updateMany({
-          where: {
-            loginSession: { userId: targetUserId },
-            revokedAt: null,
+        const updated = await tx.user.update({
+          where: { id: targetUserId },
+          data: {
+            status: dto.status,
+            ...(dto.status === UserStatus.ACTIVE
+              ? { failedLoginCount: 0, lockedUntil: null }
+              : {}),
           },
-          data: { revokedAt: now },
         });
-      }
 
-      await this.auditService.recordEvent(
-        {
-          userId: adminUserId,
-          eventType:
-            dto.status === UserStatus.LOCKED
-              ? SecurityEventType.ACCOUNT_LOCKED
-              : SecurityEventType.ACCOUNT_UNLOCKED,
-          severity:
-            dto.status === UserStatus.LOCKED ? SecuritySeverity.HIGH : SecuritySeverity.INFO,
-          ipAddress: context?.ipAddress,
-          requestId: context?.requestId,
-          description: `Admin changed account status for user ${targetUserId} to ${dto.status}.`,
-          metadata: {
-            targetUserId,
-            newStatus: dto.status,
-            reason: dto.reason,
-            revokedCount,
+        let revokedCount = 0;
+        if (dto.status === UserStatus.LOCKED) {
+          const revokedSessions = await tx.loginSession.updateMany({
+            where: { userId: targetUserId, revokedAt: null },
+            data: { revokedAt: now },
+          });
+          revokedCount = revokedSessions.count;
+
+          await tx.refreshToken.updateMany({
+            where: {
+              loginSession: { userId: targetUserId },
+              revokedAt: null,
+            },
+            data: { revokedAt: now },
+          });
+
+          await tx.mfaChallenge.deleteMany({
+            where: { userId: targetUserId },
+          });
+        }
+
+        await this.auditService.recordEvent(
+          {
+            userId: adminUserId,
+            eventType:
+              dto.status === UserStatus.LOCKED
+                ? SecurityEventType.ACCOUNT_LOCKED
+                : SecurityEventType.ACCOUNT_UNLOCKED,
+            severity:
+              dto.status === UserStatus.LOCKED ? SecuritySeverity.HIGH : SecuritySeverity.INFO,
+            ipAddress: context?.ipAddress,
+            requestId: context?.requestId,
+            description: `Admin changed account status for user ${targetUserId} to ${dto.status}.`,
+            metadata: {
+              targetUserId,
+              newStatus: dto.status,
+              reason: dto.reason,
+              revokedCount,
+            },
           },
-        },
-        tx,
-      );
+          tx,
+        );
 
-      return updated;
-    });
+        return updated;
+      }),
+    );
 
     return this.toSafeUserView(updatedUser, context);
   }
@@ -333,5 +355,87 @@ export class UsersService {
     });
 
     return this.toSafeUserView(staff, context);
+  }
+
+  async adminResetUserPassword(
+    targetUserId: string,
+    dto: AdminResetPasswordDto,
+    adminUserId: string,
+    context?: AuditContext,
+  ): Promise<{ reset: true; targetUserId: string; revokedSessionsCount: number }> {
+    if (targetUserId === adminUserId) {
+      throw new BadRequestException({
+        code: 'CANNOT_ADMIN_RESET_SELF',
+        message: 'Vui lòng dùng mục Đổi mật khẩu trong Cài đặt để đổi mật khẩu của chính bạn.',
+      });
+    }
+
+    const existing = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!existing) {
+      throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found.' });
+    }
+
+    const passwordHash = await hashPassword(dto.newPassword);
+    const now = new Date();
+
+    const revokedSessionsCount = await runWithLockRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        const lockedTarget = await lockUserRow(tx, targetUserId);
+        if (!lockedTarget) {
+          throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found.' });
+        }
+
+        await tx.user.update({
+          where: { id: targetUserId },
+          data: {
+            passwordHash,
+            failedLoginCount: 0,
+            lockedUntil: null,
+          },
+        });
+
+        const revokedSessions = await tx.loginSession.updateMany({
+          where: { userId: targetUserId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+
+        await tx.refreshToken.updateMany({
+          where: {
+            loginSession: { userId: targetUserId },
+            revokedAt: null,
+          },
+          data: { revokedAt: now },
+        });
+
+        await tx.mfaChallenge.deleteMany({
+          where: { userId: targetUserId },
+        });
+
+        await this.auditService.recordEvent(
+          {
+            userId: adminUserId,
+            eventType: SecurityEventType.ADMIN_PASSWORD_RESET,
+            severity: SecuritySeverity.HIGH,
+            ipAddress: context?.ipAddress,
+            requestId: context?.requestId,
+            description: `Admin ${adminUserId} reset password for account ${targetUserId} and revoked ${revokedSessions.count} active session(s).`,
+            metadata: {
+              targetUserId,
+              reason: dto.reason || 'Admin desk identity verification',
+              revokedCount: revokedSessions.count,
+            },
+          },
+          tx,
+        );
+
+        return revokedSessions.count;
+      }),
+    );
+
+    return {
+      reset: true,
+      targetUserId,
+      revokedSessionsCount,
+    };
   }
 }

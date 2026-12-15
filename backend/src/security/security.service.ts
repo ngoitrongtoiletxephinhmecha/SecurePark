@@ -1,17 +1,23 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, SecurityEventType, SecuritySeverity } from '@prisma/client';
+import { EncryptionService } from '../common/crypto/encryption.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditContext } from '../users/users.service';
 import { AuditService } from './audit.service';
+import { DeviceAttestationService } from './device-attestation.service';
 import { ListSecurityAlertsQueryDto } from './dto/list-security-alerts-query.dto';
 import { ListSecurityLogsQueryDto } from './dto/list-security-logs-query.dto';
 import { UpdateAlertStatusDto } from './dto/update-alert-status.dto';
+import { RedisThrottlerStorage } from './redis-throttler.storage';
 
 @Injectable()
 export class SecurityService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly encryptionService: EncryptionService,
+    private readonly redisThrottlerStorage: RedisThrottlerStorage,
+    private readonly attestationService: DeviceAttestationService,
   ) {}
 
   private buildDateRange(from?: string, to?: string): Prisma.DateTimeFilter | undefined {
@@ -194,5 +200,161 @@ export class SecurityService {
     });
 
     return updated;
+  }
+
+  /**
+   * Inspects PostgreSQL system catalogs (`pg_roles`, `pg_class`, `pg_policies`) to verify
+   * that Row-Level Security and the non-bypass `securepark_app` role are active in the database.
+   */
+  async getRlsStatus() {
+    const [roles, tables, policies] = await Promise.all([
+      this.prisma.$queryRaw<
+        Array<{ rolname: string; rolsuper: boolean; rolbypassrls: boolean }>
+      >`
+        SELECT rolname, rolsuper, rolbypassrls
+        FROM pg_roles
+        WHERE rolname = 'securepark_app'
+      `,
+      this.prisma.$queryRaw<
+        Array<{ relname: string; rls_enabled: boolean; rls_forced: boolean }>
+      >`
+        SELECT c.relname, c.relrowsecurity AS rls_enabled, c.relforcerowsecurity AS rls_forced
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public'
+          AND c.relname IN ('vehicles', 'parking_sessions', 'login_sessions')
+        ORDER BY c.relname ASC
+      `,
+      this.prisma.$queryRaw<
+        Array<{ tablename: string; policyname: string; cmd: string; roles: string[] }>
+      >`
+        SELECT tablename, policyname, cmd, roles::text[] AS roles
+        FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename IN ('vehicles', 'parking_sessions', 'login_sessions')
+        ORDER BY tablename ASC, policyname ASC
+      `,
+    ]);
+
+    const appRole = roles[0] ?? null;
+    const allTablesEnabled =
+      tables.length === 3 && tables.every((t) => Boolean(t.rls_enabled));
+
+    return {
+      active: Boolean(appRole && !appRole.rolsuper && !appRole.rolbypassrls && allTablesEnabled),
+      appRole: appRole
+        ? {
+            name: appRole.rolname,
+            isSuperuser: appRole.rolsuper,
+            canBypassRls: appRole.rolbypassrls,
+          }
+        : null,
+      tables: tables.map((t) => ({
+        table: t.relname,
+        rlsEnabled: t.rls_enabled,
+        rlsForced: t.rls_forced,
+      })),
+      policies: policies.map((p) => ({
+        table: p.tablename,
+        name: p.policyname,
+        command: p.cmd,
+        roles: p.roles,
+      })),
+    };
+  }
+
+  /**
+   * Returns a live enterprise security posture snapshot: AES-256-GCM keyring health,
+   * distributed Redis vs in-memory rate-limit backend, and server-side attestation mode.
+   */
+  getSecurityPosture() {
+    return {
+      encryption: this.encryptionService.getKeyRingPosture(),
+      rateLimiting: this.redisThrottlerStorage.getBackendStatus(),
+      attestation: {
+        mode: this.attestationService.getMode(),
+        supportedProviders: ['PLAY_INTEGRITY', 'APP_ATTEST', 'DEV_SELF_ATTESTED'],
+      },
+    };
+  }
+
+  /**
+   * Zero-downtime AES-256-GCM key rotation: re-encrypts all `phoneEncrypted` and
+   * `totpSecretEncrypted` fields encrypted with older keys to the currently active `AES_ACTIVE_KEY_ID`.
+   */
+  async rotateEncryptionKey(adminUserId: string, context?: AuditContext) {
+    const activeKeyId = this.encryptionService.getActiveKeyId();
+    const users = await this.prisma.user.findMany({
+      where: {
+        OR: [{ phoneEncrypted: { not: null } }, { totpSecretEncrypted: { not: null } }],
+      },
+      select: {
+        id: true,
+        phoneEncrypted: true,
+        totpSecretEncrypted: true,
+      },
+    });
+
+    let rotatedPhones = 0;
+    let rotatedTotpSecrets = 0;
+    let skippedRecords = 0;
+
+    for (const user of users) {
+      const updateData: Prisma.UserUpdateInput = {};
+
+      if (user.phoneEncrypted) {
+        const res = this.encryptionService.reEncryptToActiveKey(
+          user.phoneEncrypted,
+          `user:${user.id}:phone`,
+        );
+        if (res.rotated) {
+          updateData.phoneEncrypted = res.payload;
+          rotatedPhones += 1;
+        } else {
+          skippedRecords += 1;
+        }
+      }
+
+      if (user.totpSecretEncrypted) {
+        const res = this.encryptionService.reEncryptToActiveKey(
+          user.totpSecretEncrypted,
+          `user:${user.id}:totp`,
+        );
+        if (res.rotated) {
+          updateData.totpSecretEncrypted = res.payload;
+          rotatedTotpSecrets += 1;
+        } else {
+          skippedRecords += 1;
+        }
+      }
+
+      if (Object.keys(updateData).length > 0) {
+        await this.prisma.user.update({
+          where: { id: user.id },
+          data: updateData,
+        });
+      }
+    }
+
+    await this.auditService.recordEvent({
+      userId: adminUserId,
+      eventType: SecurityEventType.ALERT_STATUS_CHANGED,
+      severity: SecuritySeverity.INFO,
+      ipAddress: context?.ipAddress,
+      requestId: context?.requestId,
+      description: `Admin ${adminUserId} rotated encrypted user fields to AES key "${activeKeyId}" (phones=${rotatedPhones}, totp=${rotatedTotpSecrets}).`,
+      metadata: {
+        keyId: activeKeyId,
+        reason: `ROTATED_PHONES_${rotatedPhones}_TOTP_${rotatedTotpSecrets}`,
+      },
+    });
+
+    return {
+      activeKeyId,
+      scannedUsers: users.length,
+      rotatedPhones,
+      rotatedTotpSecrets,
+      skippedRecords,
+    };
   }
 }

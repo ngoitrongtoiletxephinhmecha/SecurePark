@@ -29,8 +29,32 @@ class EnvironmentVariables {
   DATABASE_URL!: string;
 
   @IsOptional()
-  @IsBooleanString()
+  @IsString()
   TRUST_PROXY?: string;
+
+  @IsOptional()
+  @IsBooleanString()
+  ENFORCE_HTTPS?: string;
+
+  @IsOptional()
+  @IsString()
+  REDIS_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  KMS_PROVIDER: string = 'ENV_KEYRING';
+
+  @IsOptional()
+  @IsString()
+  ATTESTATION_MODE: string = 'advisory';
+
+  @IsOptional()
+  @IsString()
+  BODY_LIMIT: string = '16kb';
+
+  @IsInt()
+  @Min(1)
+  TOKEN_RETENTION_DAYS: number = 30;
 
   @IsOptional()
   @IsBooleanString()
@@ -74,11 +98,31 @@ class EnvironmentVariables {
 
   @IsInt()
   @Min(1)
-  LOGIN_RATE_LIMIT_MAX: number = 5;
+  LOGIN_RATE_LIMIT_MAX: number = 20;
 
   @IsInt()
   @Min(1)
   LOGIN_RATE_LIMIT_TTL_SECONDS: number = 60;
+
+  @IsInt()
+  @Min(1)
+  REGISTER_RATE_LIMIT_MAX: number = 5;
+
+  @IsInt()
+  @Min(1)
+  REGISTER_RATE_LIMIT_TTL_SECONDS: number = 60;
+
+  @IsInt()
+  @Min(1)
+  REFRESH_RATE_LIMIT_MAX: number = 15;
+
+  @IsInt()
+  @Min(1)
+  REFRESH_RATE_LIMIT_TTL_SECONDS: number = 60;
+
+  @IsInt()
+  @Min(2)
+  ACCOUNT_LOCKOUT_THRESHOLD: number = 5;
 
   @IsInt()
   @Min(1)
@@ -121,9 +165,15 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
   const numericKeys = [
     'PORT',
     'REFRESH_TOKEN_TTL_DAYS',
+    'TOKEN_RETENTION_DAYS',
     'QR_TTL_SECONDS',
     'LOGIN_RATE_LIMIT_MAX',
     'LOGIN_RATE_LIMIT_TTL_SECONDS',
+    'REGISTER_RATE_LIMIT_MAX',
+    'REGISTER_RATE_LIMIT_TTL_SECONDS',
+    'REFRESH_RATE_LIMIT_MAX',
+    'REFRESH_RATE_LIMIT_TTL_SECONDS',
+    'ACCOUNT_LOCKOUT_THRESHOLD',
     'QR_VERIFY_RATE_LIMIT_MAX',
     'QR_VERIFY_RATE_LIMIT_TTL_SECONDS',
     'ALERT_WINDOW_MINUTES',
@@ -170,9 +220,20 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
   }
 
   for (const [keyId, value] of Object.entries(parsedKeys)) {
-    if (typeof value !== 'string' || Buffer.from(value, 'base64').length !== 32) {
+    if (typeof value !== 'string') {
       throw new Error(
         `Environment validation failed: AES key "${keyId}" must be a base64-encoded 32-byte key.`,
+      );
+    }
+    const keyBuf = Buffer.from(value, 'base64');
+    if (keyBuf.length !== 32) {
+      throw new Error(
+        `Environment validation failed: AES key "${keyId}" must be a base64-encoded 32-byte key.`,
+      );
+    }
+    if (validated.NODE_ENV === NodeEnvironment.Production && new Set<number>(keyBuf).size < 8) {
+      throw new Error(
+        `Environment validation failed: AES key "${keyId}" is a weak/placeholder key and is forbidden in production.`,
       );
     }
   }

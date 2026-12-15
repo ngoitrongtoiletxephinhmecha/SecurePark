@@ -1,6 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEmail, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import {
+  STRONG_PASSWORD_MESSAGE,
+  STRONG_PASSWORD_REGEX,
+} from '../../common/utils/password-policy.util';
 
 export class RegisterDto {
   @ApiProperty({ example: 'Nguyen Minh Resident', minLength: 2, maxLength: 120 })
@@ -22,6 +26,7 @@ export class RegisterDto {
   @IsString()
   @MinLength(8)
   @MaxLength(128)
+  @Matches(STRONG_PASSWORD_REGEX, { message: STRONG_PASSWORD_MESSAGE })
   password!: string;
 
   @ApiPropertyOptional({ example: '+84901234567' })

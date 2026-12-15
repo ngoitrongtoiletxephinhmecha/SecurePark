@@ -21,7 +21,13 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { CustomerStackParamList } from '../../navigation/types';
 import { authenticateWithBiometrics, getBiometricCapability } from '../../security/biometrics';
+import {
+  performServerDeviceAttestation,
+  ServerDeviceAttestationResult,
+} from '../../security/deviceAttestation';
 import { assessDeviceIntegrity } from '../../security/deviceSecurity';
+import { assessTransportSecurity } from '../../security/transportSecurity';
+import { API_BASE_URL } from '../../config/env';
 import { colors, elevation, gradients, radius, spacing } from '../../theme/tokens';
 import { getInitials } from '../../utils/formatters';
 
@@ -39,7 +45,11 @@ export function ProfileSettingsScreen() {
   const [biometricLabel, setBiometricLabel] = useState('Sinh trắc học');
   const [confirmLogoutVisible, setConfirmLogoutVisible] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [attesting, setAttesting] = useState(false);
+  const [attestationResult, setAttestationResult] =
+    useState<ServerDeviceAttestationResult | null>(null);
   const integrity = assessDeviceIntegrity();
+  const transport = assessTransportSecurity(API_BASE_URL);
 
   useEffect(() => {
     let mounted = true;
@@ -72,6 +82,20 @@ export function ProfileSettingsScreen() {
       }
     }
     await toggleBiometrics(next);
+  };
+
+  const handleVerifyDeviceWithServer = async () => {
+    setAttesting(true);
+    try {
+      const result = await performServerDeviceAttestation(integrity);
+      setAttestationResult(result);
+    } catch {
+      const msg = 'Không thể kết nối tới máy chủ để xác minh toàn vẹn thiết bị.';
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Lỗi xác minh thiết bị', msg);
+    } finally {
+      setAttesting(false);
+    }
   };
 
   const executeLogout = async () => {
@@ -124,10 +148,33 @@ export function ProfileSettingsScreen() {
           leftIcon={<UserCog size={20} color={colors.primary} />}
           onPress={() => navigation.navigate('EditProfile')}
         />
+        <ListRow
+          title="Đổi mật khẩu đăng nhập"
+          subtitle="Cập nhật mật khẩu mới và tự động đăng xuất thiết bị khác"
+          leftIcon={<Lock size={20} color={colors.primary} />}
+          onPress={() => navigation.navigate('ChangePassword')}
+        />
       </View>
 
       <Text style={styles.groupLabel}>BẢO MẬT ỨNG DỤNG</Text>
       <View style={styles.groupGap}>
+        <ListRow
+          title="Xác thực 2 bước (2FA / TOTP)"
+          subtitle={
+            user?.totpEnabled
+              ? 'Đang bảo vệ đăng nhập bằng Google Authenticator & mã khôi phục'
+              : 'Thêm lớp mã 6 số đổi mỗi 30 giây khi đăng nhập (không cần Email/SMS)'
+          }
+          leftIcon={<ShieldCheck size={20} color={colors.primary} />}
+          trailing={
+            <StatusBadge
+              label={user?.totpEnabled ? 'ĐÃ BẬT' : 'CHƯA BẬT'}
+              tone={user?.totpEnabled ? 'success' : 'warning'}
+            />
+          }
+          onPress={() => navigation.navigate('MfaSetup')}
+        />
+
         <ListRow
           title={pinRecord ? 'Đổi mã PIN khóa app' : 'Thiết lập mã PIN 6 số'}
           subtitle={
@@ -198,6 +245,32 @@ export function ProfileSettingsScreen() {
                 : 'Môi trường thiết bị an toàn'}
             </Text>
             <Text style={styles.integritySub}>{integrity.note}</Text>
+            {attestationResult ? (
+              <Text style={[styles.integritySub, { marginTop: spacing.xs, fontWeight: '600' }]}>
+                {`Server verdict: ${attestationResult.verdict} (${attestationResult.mode}) — ${attestationResult.message}`}
+              </Text>
+            ) : null}
+            <View style={{ marginTop: spacing.sm }}>
+              <AppButton
+                title={attestationResult ? 'Xác minh lại với Server' : 'Xác minh thiết bị với Server'}
+                variant="secondary"
+                loading={attesting}
+                onPress={() => void handleVerifyDeviceWithServer()}
+                accessibilityLabel="Xác minh toàn vẹn thiết bị với máy chủ"
+              />
+            </View>
+          </View>
+        </View>
+
+        <View style={[styles.integrityCard, elevation.card]}>
+          {transport.riskLevel === 'ELEVATED' ? (
+            <ShieldAlert size={20} color={colors.warning} />
+          ) : (
+            <ShieldCheck size={20} color={colors.success} />
+          )}
+          <View style={styles.integrityBody}>
+            <Text style={styles.integrityTitle}>{transport.label}</Text>
+            <Text style={styles.integritySub}>{transport.note}</Text>
           </View>
         </View>
       </View>

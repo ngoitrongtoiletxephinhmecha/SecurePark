@@ -34,7 +34,7 @@ export class SessionsController {
   @Get()
   @ApiOperation({ summary: 'List login sessions for the authenticated account' })
   async listOwnSessions(@CurrentUser() user: AuthenticatedUser) {
-    return this.sessionsService.listOwnSessions(user.userId, user.sid);
+    return this.sessionsService.listOwnSessions(user.userId, user.sid, user.role);
   }
 
   @Delete(':id')

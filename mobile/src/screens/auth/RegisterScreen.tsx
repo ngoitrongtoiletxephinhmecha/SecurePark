@@ -11,6 +11,10 @@ import { HeroHeader } from '../../components/HeroHeader';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { useAuth } from '../../context/AuthContext';
 import { AuthStackParamList } from '../../navigation/types';
+import {
+  STRONG_PASSWORD_MESSAGE,
+  STRONG_PASSWORD_REGEX,
+} from '../../security/passwordPolicy';
 import { colors, elevation, radius, spacing } from '../../theme/tokens';
 import { extractApiError } from '../../utils/formatters';
 
@@ -22,7 +26,11 @@ const registerSchema = z.object({
     .trim()
     .optional()
     .refine((val) => !val || /^\+?[0-9]{8,15}$/.test(val), 'Số điện thoại gồm 8–15 chữ số'),
-  password: z.string().min(8, 'Mật khẩu tối thiểu 8 ký tự').max(128),
+  password: z
+    .string()
+    .min(8, 'Mật khẩu tối thiểu 8 ký tự')
+    .max(128)
+    .regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE),
 });
 
 type RegisterFormValues = z.infer<typeof registerSchema>;
@@ -125,7 +133,8 @@ export function RegisterScreen({ navigation }: Props) {
           render={({ field: { onChange, onBlur, value } }) => (
             <AppInput
               label="Mật khẩu"
-              placeholder="Tối thiểu 8 ký tự"
+              placeholder="Ví dụ: SecurePark#2026"
+              helperText="Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt."
               isPassword
               autoCapitalize="none"
               value={value}

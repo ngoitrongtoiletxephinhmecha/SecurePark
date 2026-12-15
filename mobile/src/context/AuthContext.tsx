@@ -18,11 +18,15 @@ import {
   saveRefreshToken,
 } from '../services/secureStorage';
 import { clearAccessToken, setAccessToken } from '../services/tokenMemory';
-import { AuthResponse, UserProfile } from '../types/api';
+import { AuthResponse, MfaLoginChallenge, UserProfile } from '../types/api';
 
 export interface LogoutResult {
   serverConfirmed: boolean;
   notice?: string;
+}
+
+export interface LoginStepResult {
+  mfaChallenge?: MfaLoginChallenge;
 }
 
 interface AuthContextValue {
@@ -33,7 +37,8 @@ interface AuthContextValue {
   isLocked: boolean;
   noticeMessage: string | null;
   clearNotice: () => void;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<LoginStepResult>;
+  completeMfaLogin: (challengeToken: string, code: string) => Promise<void>;
   register: (payload: {
     fullName: string;
     email: string;
@@ -138,8 +143,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [applyAuthSuccess, wipeLocalAuth]);
 
   const login = useCallback(
-    async (email: string, password: string) => {
-      const authData = await authApi.login({ email, password });
+    async (email: string, password: string): Promise<LoginStepResult> => {
+      const result = await authApi.login({ email, password });
+      if ('mfaRequired' in result) {
+        return { mfaChallenge: result };
+      }
+      await applyAuthSuccess(result, false);
+      return {};
+    },
+    [applyAuthSuccess],
+  );
+
+  const completeMfaLogin = useCallback(
+    async (challengeToken: string, code: string) => {
+      const authData = await authApi.verifyMfaLogin({ challengeToken, code });
       await applyAuthSuccess(authData, false);
     },
     [applyAuthSuccess],
@@ -268,6 +285,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       noticeMessage,
       clearNotice: () => setNoticeMessage(null),
       login,
+      completeMfaLogin,
       register,
       logout,
       refreshUserProfile,
@@ -286,6 +304,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isLocked,
       noticeMessage,
       login,
+      completeMfaLogin,
       register,
       logout,
       refreshUserProfile,

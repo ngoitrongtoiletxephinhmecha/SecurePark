@@ -6,6 +6,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronRight,
+  KeyRound,
   Lock,
   LogOut,
   Search,
@@ -16,6 +17,7 @@ import {
 import React, { useState } from 'react';
 import { Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { AppButton } from '../../components/AppButton';
+import { AppInput } from '../../components/AppInput';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LicensePlateBadge } from '../../components/LicensePlateBadge';
 import { PageHeader } from '../../components/PageHeader';
@@ -24,6 +26,10 @@ import { EmptyView, ErrorView, LoadingView } from '../../components/StateView';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { AdminStackParamList, AdminTabParamList } from '../../navigation/types';
+import {
+  STRONG_PASSWORD_MESSAGE,
+  STRONG_PASSWORD_REGEX,
+} from '../../security/passwordPolicy';
 import { parkingApi, sessionsApi, usersApi, vehiclesApi } from '../../services/endpoints';
 import { colors, elevation, radius, spacing } from '../../theme/tokens';
 import {
@@ -51,8 +57,17 @@ type DetailItem =
   | { kind: 'PARKING'; data: ParkingSessionItem };
 
 type PendingAction =
-  | { kind: 'LOCK'; target: AdminUserListItem; nextStatus: 'ACTIVE' | 'LOCKED' }
+  | {
+      kind: 'LOCK';
+      target: AdminUserListItem;
+      nextStatus: 'ACTIVE' | 'LOCKED';
+      clearTempOnly?: boolean;
+    }
   | { kind: 'REVOKE'; target: AdminUserListItem };
+
+function isTemporarilyLocked(u: AdminUserListItem): boolean {
+  return Boolean(u.lockedUntil && new Date(u.lockedUntil).getTime() > Date.now());
+}
 
 export function AdminManageScreen({ navigation }: Props) {
   const { user: currentAdmin } = useAuth();
@@ -65,6 +80,10 @@ export function AdminManageScreen({ navigation }: Props) {
 
   const [detailItem, setDetailItem] = useState<DetailItem | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [resetTarget, setResetTarget] = useState<AdminUserListItem | null>(null);
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetReason, setResetReason] = useState('');
+  const [resetFormError, setResetFormError] = useState<string | null>(null);
   const [actionBanner, setActionBanner] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -124,7 +143,13 @@ export function AdminManageScreen({ navigation }: Props) {
         prev?.kind === 'USER' && prev.data.id === updated.id
           ? {
               kind: 'USER',
-              data: { ...prev.data, status: updated.status, updatedAt: updated.updatedAt },
+              data: {
+                ...prev.data,
+                status: updated.status,
+                failedLoginCount: variables.status === 'ACTIVE' ? 0 : prev.data.failedLoginCount,
+                lockedUntil: variables.status === 'ACTIVE' ? null : prev.data.lockedUntil,
+                updatedAt: updated.updatedAt,
+              },
             }
           : prev,
       );
@@ -133,7 +158,7 @@ export function AdminManageScreen({ navigation }: Props) {
         message:
           variables.status === 'LOCKED'
             ? `Đã khóa tài khoản "${variables.email}" và thu hồi các phiên đang hoạt động.`
-            : `Đã mở khóa tài khoản "${variables.email}".`,
+            : `Đã mở khóa / gỡ khóa tạm cho tài khoản "${variables.email}".`,
       });
     },
     onError: (err) => {
@@ -164,7 +189,61 @@ export function AdminManageScreen({ navigation }: Props) {
     },
   });
 
-  const isMutating = statusMutation.isPending || revokeSessionsMutation.isPending;
+  const resetPasswordMutation = useMutation({
+    mutationFn: ({
+      userId,
+      newPassword,
+      reason,
+    }: {
+      userId: string;
+      email: string;
+      newPassword: string;
+      reason?: string;
+    }) => usersApi.adminResetPassword(userId, { newPassword, reason }),
+    onSuccess: (res, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      setResetTarget(null);
+      setResetNewPassword('');
+      setResetReason('');
+      setResetFormError(null);
+      setActionBanner({
+        type: 'success',
+        message: `Đã cấp lại mật khẩu mới cho "${variables.email}" và thu hồi ${res.revokedSessionsCount} phiên đăng nhập cũ.`,
+      });
+    },
+    onError: (err) => {
+      setResetFormError(extractApiError(err).message);
+    },
+  });
+
+  const isMutating =
+    statusMutation.isPending ||
+    revokeSessionsMutation.isPending ||
+    resetPasswordMutation.isPending;
+
+  const openResetModal = (target: AdminUserListItem) => {
+    setResetTarget(target);
+    setResetNewPassword('');
+    setResetReason('');
+    setResetFormError(null);
+  };
+
+  const handleConfirmResetPassword = () => {
+    if (!resetTarget || isMutating) {
+      return;
+    }
+    if (!STRONG_PASSWORD_REGEX.test(resetNewPassword)) {
+      setResetFormError(STRONG_PASSWORD_MESSAGE);
+      return;
+    }
+    setResetFormError(null);
+    resetPasswordMutation.mutate({
+      userId: resetTarget.id,
+      email: resetTarget.email,
+      newPassword: resetNewPassword,
+      reason: resetReason.trim() || undefined,
+    });
+  };
 
   const handleConfirmAction = () => {
     if (!pendingAction || isMutating) {
@@ -353,6 +432,9 @@ export function AdminManageScreen({ navigation }: Props) {
                             label={u.status === 'ACTIVE' ? 'HOẠT ĐỘNG' : 'BỊ KHÓA'}
                             tone={u.status === 'ACTIVE' ? 'success' : 'error'}
                           />
+                          {u.status === 'ACTIVE' && isTemporarilyLocked(u) ? (
+                            <StatusBadge label="KHÓA TẠM" tone="warning" />
+                          ) : null}
                           {u.phoneMasked ? (
                             <Text style={styles.metaInline}>{u.phoneMasked}</Text>
                           ) : null}
@@ -363,6 +445,23 @@ export function AdminManageScreen({ navigation }: Props) {
 
                   {u.id !== currentAdmin?.id ? (
                     <View style={styles.actionsRow}>
+                      {u.status === 'ACTIVE' && isTemporarilyLocked(u) ? (
+                        <AppButton
+                          title="Gỡ khóa tạm"
+                          variant="outline"
+                          style={styles.actionBtn}
+                          disabled={isMutating}
+                          onPress={() =>
+                            setPendingAction({
+                              kind: 'LOCK',
+                              target: u,
+                              nextStatus: 'ACTIVE',
+                              clearTempOnly: true,
+                            })
+                          }
+                          icon={<Unlock size={15} color={colors.primary} />}
+                        />
+                      ) : null}
                       <AppButton
                         title={u.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
                         variant={u.status === 'ACTIVE' ? 'danger' : 'outline'}
@@ -382,6 +481,14 @@ export function AdminManageScreen({ navigation }: Props) {
                             <Unlock size={15} color={colors.primary} />
                           )
                         }
+                      />
+                      <AppButton
+                        title="Cấp lại MK"
+                        variant="outline"
+                        style={styles.actionBtn}
+                        disabled={isMutating}
+                        onPress={() => openResetModal(u)}
+                        icon={<KeyRound size={15} color={colors.primary} />}
                       />
                       <AppButton
                         title="Thu hồi phiên"
@@ -551,6 +658,16 @@ export function AdminManageScreen({ navigation }: Props) {
                 <Text style={styles.detailLine}>
                   Trạng thái: {detailItem.data.status === 'ACTIVE' ? 'Hoạt động' : 'Bị khóa'}
                 </Text>
+                {isTemporarilyLocked(detailItem.data) ? (
+                  <Text style={styles.detailLine}>
+                    Khóa tạm Brute-force: Đến {formatUtcToLocal(detailItem.data.lockedUntil)} (
+                    {detailItem.data.failedLoginCount ?? 0} lần nhập sai)
+                  </Text>
+                ) : (detailItem.data.failedLoginCount ?? 0) > 0 ? (
+                  <Text style={styles.detailLine}>
+                    Số lần nhập sai gần nhất: {detailItem.data.failedLoginCount}
+                  </Text>
+                ) : null}
                 <Text style={styles.detailLine}>
                   Số điện thoại: {detailItem.data.phoneMasked ?? 'Chưa cập nhật'}
                 </Text>
@@ -560,6 +677,24 @@ export function AdminManageScreen({ navigation }: Props) {
 
                 {detailItem.data.id !== currentAdmin?.id ? (
                   <View style={styles.modalActions}>
+                    {detailItem.data.status === 'ACTIVE' &&
+                    isTemporarilyLocked(detailItem.data) ? (
+                      <AppButton
+                        title="Gỡ khóa tạm ngay"
+                        variant="outline"
+                        disabled={isMutating}
+                        onPress={() => {
+                          const target = detailItem.data;
+                          setDetailItem(null);
+                          setPendingAction({
+                            kind: 'LOCK',
+                            target,
+                            nextStatus: 'ACTIVE',
+                            clearTempOnly: true,
+                          });
+                        }}
+                      />
+                    ) : null}
                     <AppButton
                       title={
                         detailItem.data.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'
@@ -574,6 +709,16 @@ export function AdminManageScreen({ navigation }: Props) {
                           target,
                           nextStatus: target.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE',
                         });
+                      }}
+                    />
+                    <AppButton
+                      title="Cấp lại mật khẩu mới (khi quên MK)"
+                      variant="outline"
+                      disabled={isMutating}
+                      onPress={() => {
+                        const target = detailItem.data;
+                        setDetailItem(null);
+                        openResetModal(target);
                       }}
                     />
                     <AppButton
@@ -642,29 +787,119 @@ export function AdminManageScreen({ navigation }: Props) {
         </View>
       </Modal>
 
+      <Modal
+        visible={Boolean(resetTarget)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (!resetPasswordMutation.isPending) setResetTarget(null);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Cấp lại mật khẩu trực tiếp</Text>
+              <TouchableOpacity
+                style={styles.closeBtn}
+                disabled={resetPasswordMutation.isPending}
+                onPress={() => setResetTarget(null)}
+                accessibilityLabel="Đóng hộp thoại cấp lại mật khẩu"
+              >
+                <X size={20} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            {resetTarget ? (
+              <View style={styles.detailBody}>
+                <Text style={styles.detailHeading}>{resetTarget.fullName}</Text>
+                <Text style={styles.detailLine}>
+                  Tài khoản: {resetTarget.email} ({resetTarget.role})
+                </Text>
+                <Text style={styles.detailLine}>
+                  Lưu ý: Chỉ thực hiện sau khi đã đối chiếu giấy tờ/thông tin chủ tài khoản. Toàn bộ
+                  phiên đăng nhập cũ sẽ tự động bị thu hồi.
+                </Text>
+
+                {resetFormError ? (
+                  <View style={[styles.feedbackBanner, styles.bannerError]}>
+                    <AlertCircle size={18} color={colors.error} />
+                    <Text style={[styles.bannerText, { color: colors.error }]}>
+                      {resetFormError}
+                    </Text>
+                  </View>
+                ) : null}
+
+                <AppInput
+                  label="Mật khẩu tạm mới"
+                  placeholder="Ví dụ: TempPark#2026"
+                  helperText="Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt."
+                  isPassword
+                  autoCapitalize="none"
+                  value={resetNewPassword}
+                  onChangeText={setResetNewPassword}
+                />
+
+                <AppInput
+                  label="Ghi chú xác minh (tùy chọn)"
+                  placeholder="Ví dụ: Đã đối chiếu CCCD / thẻ cư dân tại quầy"
+                  value={resetReason}
+                  onChangeText={setResetReason}
+                />
+
+                <View style={styles.modalActions}>
+                  <AppButton
+                    title={
+                      resetPasswordMutation.isPending
+                        ? 'Đang cập nhật...'
+                        : 'Xác nhận cấp lại mật khẩu'
+                    }
+                    onPress={handleConfirmResetPassword}
+                    loading={resetPasswordMutation.isPending}
+                    disabled={resetPasswordMutation.isPending || !resetNewPassword}
+                  />
+                  <AppButton
+                    title="Hủy"
+                    variant="outline"
+                    disabled={resetPasswordMutation.isPending}
+                    onPress={() => setResetTarget(null)}
+                  />
+                </View>
+              </View>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
+
       <ConfirmDialog
         visible={Boolean(pendingAction)}
         title={
           pendingAction?.kind === 'REVOKE'
             ? 'Thu hồi toàn bộ phiên đăng nhập'
-            : pendingAction?.nextStatus === 'LOCKED'
-              ? 'Khóa tài khoản người dùng'
-              : 'Mở khóa tài khoản người dùng'
+            : pendingAction?.clearTempOnly
+              ? 'Gỡ khóa tạm tài khoản'
+              : pendingAction?.nextStatus === 'LOCKED'
+                ? 'Khóa tài khoản người dùng'
+                : 'Mở khóa tài khoản người dùng'
         }
         message={
           pendingAction?.kind === 'REVOKE'
             ? `Tất cả thiết bị đang đăng nhập của "${pendingAction.target.fullName}" sẽ bị buộc đăng xuất ngay.`
-            : pendingAction?.nextStatus === 'LOCKED'
-              ? `Khóa tài khoản của "${pendingAction.target.fullName}"? Người dùng sẽ bị thu hồi mọi phiên hiện tại và không thể đăng nhập.`
-              : `Mở khóa để "${pendingAction?.target.fullName}" có thể đăng nhập lại?`
+            : pendingAction?.clearTempOnly
+              ? `Xóa bộ đếm nhập sai mật khẩu và gỡ khóa tạm ngay cho "${pendingAction.target.fullName}"?`
+              : pendingAction?.nextStatus === 'LOCKED'
+                ? `Khóa tài khoản của "${pendingAction.target.fullName}"? Người dùng sẽ bị thu hồi mọi phiên hiện tại và không thể đăng nhập.`
+                : `Mở khóa để "${pendingAction?.target.fullName}" có thể đăng nhập lại?`
         }
         detailBadge={pendingAction?.target.email}
         confirmLabel={
           pendingAction?.kind === 'REVOKE'
             ? 'Thu hồi phiên'
-            : pendingAction?.nextStatus === 'LOCKED'
-              ? 'Khóa tài khoản'
-              : 'Mở khóa'
+            : pendingAction?.clearTempOnly
+              ? 'Gỡ khóa tạm'
+              : pendingAction?.nextStatus === 'LOCKED'
+                ? 'Khóa tài khoản'
+                : 'Mở khóa'
         }
         destructive={
           pendingAction?.kind === 'REVOKE' || pendingAction?.nextStatus === 'LOCKED'

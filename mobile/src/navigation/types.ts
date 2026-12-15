@@ -19,6 +19,8 @@ export type CustomerStackParamList = {
   EditProfile: undefined;
   Sessions: undefined;
   PinSetup: undefined;
+  MfaSetup: undefined;
+  ChangePassword: undefined;
 };
 
 export type StaffTabParamList = {
@@ -39,6 +41,8 @@ export type StaffStackParamList = {
   EditProfile: undefined;
   Sessions: undefined;
   PinSetup: undefined;
+  MfaSetup: undefined;
+  ChangePassword: undefined;
 };
 
 export type AdminTabParamList = {
@@ -56,4 +60,6 @@ export type AdminStackParamList = {
   EditProfile: undefined;
   Sessions: undefined;
   PinSetup: undefined;
+  MfaSetup: undefined;
+  ChangePassword: undefined;
 };

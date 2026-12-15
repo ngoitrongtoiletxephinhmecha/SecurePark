@@ -11,6 +11,10 @@ import { AppInput } from '../../components/AppInput';
 import { PageHeader } from '../../components/PageHeader';
 import { ScreenContainer } from '../../components/ScreenContainer';
 import { AdminStackParamList } from '../../navigation/types';
+import {
+  STRONG_PASSWORD_MESSAGE,
+  STRONG_PASSWORD_REGEX,
+} from '../../security/passwordPolicy';
 import { usersApi } from '../../services/endpoints';
 import { colors, radius, spacing } from '../../theme/tokens';
 import { extractApiError } from '../../utils/formatters';
@@ -23,7 +27,11 @@ const staffSchema = z.object({
     .trim()
     .optional()
     .refine((val) => !val || /^\+?[0-9]{8,15}$/.test(val), 'Số điện thoại 8–15 chữ số'),
-  password: z.string().min(8, 'Mật khẩu tối thiểu 8 ký tự').max(128),
+  password: z
+    .string()
+    .min(8, 'Mật khẩu tối thiểu 8 ký tự')
+    .max(128)
+    .regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE),
 });
 
 type StaffFormValues = z.infer<typeof staffSchema>;
@@ -142,7 +150,9 @@ export function AdminCreateStaffScreen({ navigation }: Props) {
             name="password"
             render={({ field: { onChange, onBlur, value } }) => (
               <AppInput
-                label="Mật khẩu khởi tạo (tối thiểu 8 ký tự)"
+                label="Mật khẩu khởi tạo"
+                placeholder="Ví dụ: StaffPass#2026"
+                helperText="Gồm ≥ 8 ký tự, chữ hoa, chữ thường, số và ký tự đặc biệt. Nhân viên có thể tự đổi sau khi đăng nhập."
                 isPassword
                 autoCapitalize="none"
                 value={value}

@@ -109,29 +109,33 @@ export class VehiclesService {
     }
 
     const skip = (query.page - 1) * query.limit;
-    const [total, vehicles] = await Promise.all([
-      this.prisma.vehicle.count({ where }),
-      this.prisma.vehicle.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: query.limit,
-        include: {
-          user: {
-            select: {
-              id: true,
-              fullName: true,
-              email: true,
+    const [total, vehicles] = await this.prisma.runWithRlsContext(
+      { userId: actor.userId, role: actor.role },
+      (tx) =>
+        Promise.all([
+          tx.vehicle.count({ where }),
+          tx.vehicle.findMany({
+            where,
+            orderBy: { createdAt: 'desc' },
+            skip,
+            take: query.limit,
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  email: true,
+                },
+              },
+              parkingSessions: {
+                where: { status: ParkingStatus.PARKING },
+                select: { id: true, checkInAt: true, status: true },
+                take: 1,
+              },
             },
-          },
-          parkingSessions: {
-            where: { status: ParkingStatus.PARKING },
-            select: { id: true, checkInAt: true, status: true },
-            take: 1,
-          },
-        },
-      }),
-    ]);
+          }),
+        ]),
+    );
 
     const items = vehicles.map((v) => ({
       id: v.id,
@@ -235,16 +239,20 @@ export class VehiclesService {
     const normalizedPlate = this.normalizeAndValidatePlate(dto.licensePlate);
 
     try {
-      const vehicle = await this.prisma.vehicle.create({
-        data: {
-          userId: targetUserId,
-          licensePlateRaw: dto.licensePlate,
-          licensePlateNormalized: normalizedPlate,
-          vehicleType: dto.vehicleType,
-          brand: dto.brand ?? null,
-          color: dto.color ?? null,
-        },
-      });
+      const vehicle = await this.prisma.runWithRlsContext(
+        { userId: actor.userId, role: actor.role },
+        (tx) =>
+          tx.vehicle.create({
+            data: {
+              userId: targetUserId,
+              licensePlateRaw: dto.licensePlate,
+              licensePlateNormalized: normalizedPlate,
+              vehicleType: dto.vehicleType,
+              brand: dto.brand ?? null,
+              color: dto.color ?? null,
+            },
+          }),
+      );
 
       return vehicle;
     } catch (error) {

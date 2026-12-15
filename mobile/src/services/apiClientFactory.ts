@@ -15,7 +15,12 @@ export interface ApiClientDeps {
   deviceLabel?: string;
 }
 
-const EXCLUDED_REFRESH_PATHS = ['/auth/refresh', '/auth/login', '/auth/register'];
+const EXCLUDED_REFRESH_PATHS = [
+  '/auth/refresh',
+  '/auth/login',
+  '/auth/register',
+  '/auth/mfa/verify-login',
+];
 
 export function createApiClient(deps: ApiClientDeps): AxiosInstance {
   const client = axios.create({

@@ -551,38 +551,42 @@ export class ParkingService {
     }
 
     const skip = (query.page - 1) * query.limit;
-    const [total, sessions] = await Promise.all([
-      this.prisma.parkingSession.count({ where }),
-      this.prisma.parkingSession.findMany({
-        where,
-        orderBy: { checkInAt: 'desc' },
-        skip,
-        take: query.limit,
-        select: {
-          id: true,
-          vehicleId: true,
-          customerId: true,
-          staffInId: true,
-          licensePlateAtCheckIn: true,
-          checkInAt: true,
-          status: true,
-          vehicle: {
-            select: {
-              licensePlateRaw: true,
-              vehicleType: true,
-              brand: true,
-              color: true,
-            },
-          },
-          customer: {
+    const [total, sessions] = await this.prisma.runWithRlsContext(
+      { userId: actor.userId, role: actor.role },
+      (tx) =>
+        Promise.all([
+          tx.parkingSession.count({ where }),
+          tx.parkingSession.findMany({
+            where,
+            orderBy: { checkInAt: 'desc' },
+            skip,
+            take: query.limit,
             select: {
               id: true,
-              fullName: true,
+              vehicleId: true,
+              customerId: true,
+              staffInId: true,
+              licensePlateAtCheckIn: true,
+              checkInAt: true,
+              status: true,
+              vehicle: {
+                select: {
+                  licensePlateRaw: true,
+                  vehicleType: true,
+                  brand: true,
+                  color: true,
+                },
+              },
+              customer: {
+                select: {
+                  id: true,
+                  fullName: true,
+                },
+              },
             },
-          },
-        },
-      }),
-    ]);
+          }),
+        ]),
+    );
 
     return {
       data: sessions,
@@ -621,40 +625,44 @@ export class ParkingService {
     }
 
     const skip = (query.page - 1) * query.limit;
-    const [total, sessions] = await Promise.all([
-      this.prisma.parkingSession.count({ where }),
-      this.prisma.parkingSession.findMany({
-        where,
-        orderBy: { checkInAt: 'desc' },
-        skip,
-        take: query.limit,
-        select: {
-          id: true,
-          vehicleId: true,
-          customerId: true,
-          staffInId: true,
-          staffOutId: true,
-          licensePlateAtCheckIn: true,
-          checkInAt: true,
-          checkOutAt: true,
-          status: true,
-          vehicle: {
-            select: {
-              licensePlateRaw: true,
-              vehicleType: true,
-              brand: true,
-              color: true,
-            },
-          },
-          customer: {
+    const [total, sessions] = await this.prisma.runWithRlsContext(
+      { userId: actor.userId, role: actor.role },
+      (tx) =>
+        Promise.all([
+          tx.parkingSession.count({ where }),
+          tx.parkingSession.findMany({
+            where,
+            orderBy: { checkInAt: 'desc' },
+            skip,
+            take: query.limit,
             select: {
               id: true,
-              fullName: true,
+              vehicleId: true,
+              customerId: true,
+              staffInId: true,
+              staffOutId: true,
+              licensePlateAtCheckIn: true,
+              checkInAt: true,
+              checkOutAt: true,
+              status: true,
+              vehicle: {
+                select: {
+                  licensePlateRaw: true,
+                  vehicleType: true,
+                  brand: true,
+                  color: true,
+                },
+              },
+              customer: {
+                select: {
+                  id: true,
+                  fullName: true,
+                },
+              },
             },
-          },
-        },
-      }),
-    ]);
+          }),
+        ]),
+    );
 
     return {
       data: sessions,

@@ -185,6 +185,38 @@ export class AlertEngineService {
         };
       }
 
+      case SecurityEventType.MFA_CHALLENGE_FAILED: {
+        const scopeFilter = log.userId ? { userId: log.userId } : { ipAddress: log.ipAddress };
+        return {
+          alertType: 'MFA_BRUTE_FORCE_THRESHOLD',
+          severity: SecuritySeverity.HIGH,
+          title: 'Repeated Failed 2FA Verification Attempts',
+          description: `Multiple failed 2FA verification attempts detected for actor ${actorScope}.`,
+          dedupeKey: `MFA_FAILED:${actorScope}`,
+          threshold: Number(process.env.ALERT_LOGIN_FAILED_THRESHOLD || 5),
+          countWhere: {
+            eventType: SecurityEventType.MFA_CHALLENGE_FAILED,
+            createdAt: { gte: windowStart },
+            ...scopeFilter,
+          },
+        };
+      }
+
+      case SecurityEventType.ACCOUNT_TEMP_LOCKED:
+        return {
+          alertType: 'ACCOUNT_TEMP_LOCKOUT',
+          severity: SecuritySeverity.HIGH,
+          title: 'Account Temporarily Locked (Password Brute-Force)',
+          description: log.description,
+          dedupeKey: `ACCOUNT_TEMP_LOCKED:${actorScope}`,
+          threshold: 1,
+          countWhere: {
+            eventType: SecurityEventType.ACCOUNT_TEMP_LOCKED,
+            createdAt: { gte: windowStart },
+            ...(log.userId ? { userId: log.userId } : {}),
+          },
+        };
+
       case SecurityEventType.QR_INVALID:
       case SecurityEventType.QR_EXPIRED:
       case SecurityEventType.QR_REVOKED:

@@ -3,7 +3,9 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Car, History, LayoutDashboard, QrCode, Search } from 'lucide-react-native';
 import React from 'react';
 import { AppTabBar } from '../components/AppTabBar';
+import { ChangePasswordScreen } from '../screens/common/ChangePasswordScreen';
 import { EditProfileScreen } from '../screens/common/EditProfileScreen';
+import { MfaSetupScreen } from '../screens/common/MfaSetupScreen';
 import { PinSetupScreen } from '../screens/common/PinSetupScreen';
 import { ProfileSettingsScreen } from '../screens/common/ProfileSettingsScreen';
 import { SessionsScreen } from '../screens/common/SessionsScreen';
@@ -104,6 +106,16 @@ export function StaffNavigator() {
         name="PinSetup"
         component={PinSetupScreen as never}
         options={{ title: 'Khóa PIN & Sinh trắc học' }}
+      />
+      <Stack.Screen
+        name="MfaSetup"
+        component={MfaSetupScreen as never}
+        options={{ title: 'Xác thực 2 bước (2FA)' }}
+      />
+      <Stack.Screen
+        name="ChangePassword"
+        component={ChangePasswordScreen as never}
+        options={{ title: 'Đổi mật khẩu' }}
       />
     </Stack.Navigator>
   );

@@ -111,6 +111,18 @@ const KNOWN_VIETNAMESE_ERROR_MAP: Record<string, string> = {
   FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
   UNAUTHORIZED: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.',
   CANNOT_LOCK_SELF: 'Không thể tự khóa tài khoản quản trị đang sử dụng.',
+  INVALID_MFA_CODE: 'Mã xác thực 2 bước hoặc mã khôi phục không đúng.',
+  MFA_CHALLENGE_EXPIRED:
+    'Phiên xác thực bước 2 đã hết hạn hoặc nhập sai quá 5 lần. Vui lòng đăng nhập lại.',
+  INVALID_CURRENT_PASSWORD: 'Mật khẩu hiện tại không đúng.',
+  MFA_ALREADY_ENABLED: 'Tài khoản này đã bật xác thực 2 bước.',
+  MFA_NOT_ENABLED: 'Tài khoản chưa bật xác thực 2 bước.',
+  MFA_SETUP_NOT_STARTED: 'Chưa khởi tạo khóa 2FA. Vui lòng tạo mã QR trước.',
+  PASSWORD_SAME_AS_OLD: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
+  CANNOT_ADMIN_RESET_SELF:
+    'Vui lòng dùng mục Đổi mật khẩu trong Cài đặt cho tài khoản của chính bạn.',
+  PAYLOAD_TOO_LARGE: 'Dữ liệu gửi lên vượt quá giới hạn an toàn cho phép (16KB).',
+  INVALID_JSON: 'Định dạng dữ liệu JSON gửi lên không hợp lệ.',
 };
 
 export function extractApiError(err: unknown): ParsedApiError {

@@ -1,7 +1,7 @@
 import { Request } from 'express';
 
 const SENSITIVE_KEY_PATTERN =
-  /(password|pin|authorization|cookie|token|secret|aes|key|phone|ciphertext)/i;
+  /(password|pin|authorization|cookie|token|secret|aes|key|phone|ciphertext|totp|otp|recovery|backup|challenge)/i;
 
 /**
  * Extracts client IP respecting Express `trust proxy` configuration.

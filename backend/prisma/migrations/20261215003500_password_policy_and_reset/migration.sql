@@ -1,0 +1,3 @@
+-- AlterEnum
+ALTER TYPE "SecurityEventType" ADD VALUE 'PASSWORD_CHANGED';
+ALTER TYPE "SecurityEventType" ADD VALUE 'ADMIN_PASSWORD_RESET';

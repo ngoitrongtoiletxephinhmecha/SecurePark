@@ -61,7 +61,24 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
         errorBody = { code, message };
       }
     } else if (exception instanceof Error) {
-      this.logger.error(`Unhandled error [${requestId}]: ${exception.message}`, exception.stack);
+      const parserErr = exception as Error & { type?: string; status?: number; statusCode?: number };
+      const errStatus = parserErr.status ?? parserErr.statusCode;
+
+      if (parserErr.type === 'entity.too.large' || errStatus === HttpStatus.PAYLOAD_TOO_LARGE) {
+        status = HttpStatus.PAYLOAD_TOO_LARGE;
+        errorBody = {
+          code: 'PAYLOAD_TOO_LARGE',
+          message: 'Request payload exceeds the maximum allowed size (16KB).',
+        };
+      } else if (parserErr.type === 'entity.parse.failed' || errStatus === HttpStatus.BAD_REQUEST) {
+        status = HttpStatus.BAD_REQUEST;
+        errorBody = {
+          code: 'INVALID_JSON',
+          message: 'Malformed JSON in request body.',
+        };
+      } else {
+        this.logger.error(`Unhandled error [${requestId}]: ${exception.message}`, exception.stack);
+      }
     } else {
       this.logger.error(`Unhandled non-Error exception [${requestId}]`);
     }
@@ -84,6 +101,8 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
         return 'NOT_FOUND';
       case HttpStatus.CONFLICT:
         return 'CONFLICT';
+      case HttpStatus.PAYLOAD_TOO_LARGE:
+        return 'PAYLOAD_TOO_LARGE';
       case HttpStatus.TOO_MANY_REQUESTS:
         return 'RATE_LIMIT_EXCEEDED';
       case HttpStatus.SERVICE_UNAVAILABLE:

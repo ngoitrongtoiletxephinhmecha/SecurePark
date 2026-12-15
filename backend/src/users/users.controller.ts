@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -11,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { UserRole } from '@prisma/client';
 import { Request } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -20,6 +23,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { RequestWithId } from '../common/middleware/request-id.middleware';
 import { AuthenticatedUser } from '../common/types/auth-user.type';
 import { extractClientIp } from '../common/utils/security-sanitizer.util';
+import { AdminResetPasswordDto } from './dto/admin-reset-password.dto';
 import { CreateStaffDto } from './dto/create-staff.dto';
 import { ListUsersQueryDto } from './dto/list-users-query.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -93,6 +97,26 @@ export class UsersController {
     @Req() req: RequestWithId,
   ) {
     return this.usersService.createStaff(dto, admin.userId, {
+      ipAddress: extractClientIp(req as Request),
+      requestId: req.requestId,
+    });
+  }
+
+  @Post(':id/reset-password')
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.ADMIN)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Reset a resident or staff password directly after offline identity verification and revoke all existing sessions (ADMIN only)',
+  })
+  async adminResetUserPassword(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AdminResetPasswordDto,
+    @CurrentUser() admin: AuthenticatedUser,
+    @Req() req: RequestWithId,
+  ) {
+    return this.usersService.adminResetUserPassword(id, dto, admin.userId, {
       ipAddress: extractClientIp(req as Request),
       requestId: req.requestId,
     });

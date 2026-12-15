@@ -1,5 +1,10 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { SecurityEventType, SecuritySeverity } from '@prisma/client';
+import { SecurityEventType, SecuritySeverity, UserRole } from '@prisma/client';
+import {
+  lockLoginSessionRow,
+  lockUserRow,
+  runWithLockRetry,
+} from '../common/database/row-lock.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../security/audit.service';
 import { AuditContext } from '../users/users.service';
@@ -11,13 +16,15 @@ export class SessionsService {
     private readonly auditService: AuditService,
   ) {}
 
-  async listOwnSessions(userId: string, currentSid: string) {
+  async listOwnSessions(userId: string, currentSid: string, role: UserRole = UserRole.CUSTOMER) {
     const now = new Date();
-    const sessions = await this.prisma.loginSession.findMany({
-      where: { userId },
-      orderBy: { lastSeenAt: 'desc' },
-      take: 50,
-    });
+    const sessions = await this.prisma.runWithRlsContext({ userId, role }, (tx) =>
+      tx.loginSession.findMany({
+        where: { userId },
+        orderBy: { lastSeenAt: 'desc' },
+        take: 50,
+      }),
+    );
 
     return sessions.map((session) => ({
       id: session.id,
@@ -67,32 +74,37 @@ export class SessionsService {
     }
 
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
-      if (session.revokedAt === null) {
-        await tx.loginSession.update({
-          where: { id: sessionId },
+    await runWithLockRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        await lockUserRow(tx, userId);
+        const lockedSession = await lockLoginSessionRow(tx, sessionId);
+
+        if (lockedSession && lockedSession.revokedAt === null) {
+          await tx.loginSession.update({
+            where: { id: sessionId },
+            data: { revokedAt: now },
+          });
+        }
+
+        await tx.refreshToken.updateMany({
+          where: { loginSessionId: sessionId, revokedAt: null },
           data: { revokedAt: now },
         });
-      }
 
-      await tx.refreshToken.updateMany({
-        where: { loginSessionId: sessionId, revokedAt: null },
-        data: { revokedAt: now },
-      });
-
-      await this.auditService.recordEvent(
-        {
-          userId,
-          eventType: SecurityEventType.SESSION_REVOKED,
-          severity: SecuritySeverity.INFO,
-          ipAddress: context?.ipAddress,
-          requestId: context?.requestId,
-          description: `User revoked login session ${sessionId}.`,
-          metadata: { sessionId },
-        },
-        tx,
-      );
-    });
+        await this.auditService.recordEvent(
+          {
+            userId,
+            eventType: SecurityEventType.SESSION_REVOKED,
+            severity: SecuritySeverity.INFO,
+            ipAddress: context?.ipAddress,
+            requestId: context?.requestId,
+            description: `User revoked login session ${sessionId}.`,
+            metadata: { sessionId },
+          },
+          tx,
+        );
+      }),
+    );
 
     return { revoked: true, sessionId };
   }
@@ -108,37 +120,41 @@ export class SessionsService {
       ? { userId, revokedAt: null, id: { not: currentSid } }
       : { userId, revokedAt: null };
 
-    const revokedCount = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.loginSession.updateMany({
-        where: sessionWhere,
-        data: { revokedAt: now },
-      });
+    const revokedCount = await runWithLockRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        await lockUserRow(tx, userId);
 
-      await tx.refreshToken.updateMany({
-        where: {
-          revokedAt: null,
-          loginSession: keepCurrent ? { userId, id: { not: currentSid } } : { userId },
-        },
-        data: { revokedAt: now },
-      });
+        const updated = await tx.loginSession.updateMany({
+          where: sessionWhere,
+          data: { revokedAt: now },
+        });
 
-      await this.auditService.recordEvent(
-        {
-          userId,
-          eventType: SecurityEventType.ALL_SESSIONS_REVOKED,
-          severity: SecuritySeverity.INFO,
-          ipAddress: context?.ipAddress,
-          requestId: context?.requestId,
-          description: `User revoked all login sessions (keepCurrent=${keepCurrent}, count=${updated.count}).`,
-          metadata: {
-            revokedCount: updated.count,
+        await tx.refreshToken.updateMany({
+          where: {
+            revokedAt: null,
+            loginSession: keepCurrent ? { userId, id: { not: currentSid } } : { userId },
           },
-        },
-        tx,
-      );
+          data: { revokedAt: now },
+        });
 
-      return updated.count;
-    });
+        await this.auditService.recordEvent(
+          {
+            userId,
+            eventType: SecurityEventType.ALL_SESSIONS_REVOKED,
+            severity: SecuritySeverity.INFO,
+            ipAddress: context?.ipAddress,
+            requestId: context?.requestId,
+            description: `User revoked all login sessions (keepCurrent=${keepCurrent}, count=${updated.count}).`,
+            metadata: {
+              revokedCount: updated.count,
+            },
+          },
+          tx,
+        );
+
+        return updated.count;
+      }),
+    );
 
     return { revokedCount };
   }
@@ -154,38 +170,42 @@ export class SessionsService {
     }
 
     const now = new Date();
-    const revokedCount = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.loginSession.updateMany({
-        where: { userId: targetUserId, revokedAt: null },
-        data: { revokedAt: now },
-      });
+    const revokedCount = await runWithLockRetry(() =>
+      this.prisma.$transaction(async (tx) => {
+        await lockUserRow(tx, targetUserId);
 
-      await tx.refreshToken.updateMany({
-        where: {
-          loginSession: { userId: targetUserId },
-          revokedAt: null,
-        },
-        data: { revokedAt: now },
-      });
+        const updated = await tx.loginSession.updateMany({
+          where: { userId: targetUserId, revokedAt: null },
+          data: { revokedAt: now },
+        });
 
-      await this.auditService.recordEvent(
-        {
-          userId: adminUserId,
-          eventType: SecurityEventType.ALL_SESSIONS_REVOKED,
-          severity: SecuritySeverity.HIGH,
-          ipAddress: context?.ipAddress,
-          requestId: context?.requestId,
-          description: `Admin ${adminUserId} revoked all sessions for account ${targetUserId}.`,
-          metadata: {
-            targetUserId,
-            revokedCount: updated.count,
+        await tx.refreshToken.updateMany({
+          where: {
+            loginSession: { userId: targetUserId },
+            revokedAt: null,
           },
-        },
-        tx,
-      );
+          data: { revokedAt: now },
+        });
 
-      return updated.count;
-    });
+        await this.auditService.recordEvent(
+          {
+            userId: adminUserId,
+            eventType: SecurityEventType.ALL_SESSIONS_REVOKED,
+            severity: SecuritySeverity.HIGH,
+            ipAddress: context?.ipAddress,
+            requestId: context?.requestId,
+            description: `Admin ${adminUserId} revoked all sessions for account ${targetUserId}.`,
+            metadata: {
+              targetUserId,
+              revokedCount: updated.count,
+            },
+          },
+          tx,
+        );
+
+        return updated.count;
+      }),
+    );
 
     return { targetUserId, revokedCount };
   }

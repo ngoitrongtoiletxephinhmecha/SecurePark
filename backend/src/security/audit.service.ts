@@ -33,6 +33,9 @@ const DEFAULT_ALLOWED_METADATA_KEYS = [
   'newStatus',
   'keyId',
   'revokedCount',
+  'mfaMethod',
+  'failedLoginCount',
+  'lockoutMinutes',
 ] as const;
 
 /**
